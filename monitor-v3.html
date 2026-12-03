@@ -242,6 +242,51 @@ small {
 [hidden] {
     display: none !important;
 }
+    
+.timer-box {
+    background: #edf2f7;
+    border-radius: 12px;
+    padding: 15px;
+    margin: 12px 0;
+}
+
+.timer-value {
+    display: block;
+    font-size: 36px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.timer-normal {
+    color: #18764c;
+    background: #f0fdf4;
+}
+
+.timer-warning {
+    color: #92400e;
+    background: #fef3c7;
+}
+
+.timer-danger {
+    color: #b91c1c;
+    background: #fee2e2;
+    border: 2px solid #b91c1c;
+}
+
+.timer-unknown {
+    color: #475569;
+    background: #e2e8f0;
+}
+
+#timerMinutes {
+    width: 100%;
+    min-height: 54px;
+    font: inherit;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #94a3b8;
+}
+
 </style>
 </head>
 
@@ -301,6 +346,56 @@ small {
 </section>
 
 <section id="dashboard" hidden>
+    
+<section class="panel">
+
+    <h2>직접 통화 확인 주기</h2>
+
+    <label for="timerMinutes">
+        확인 주기 선택
+    </label>
+
+    <select id="timerMinutes">
+        <option value="1">1분 (시험용)</option>
+        <option value="5">5분</option>
+        <option value="10" selected>10분</option>
+        <option value="15">15분</option>
+        <option value="30">30분</option>
+    </select>
+
+    <button id="startTimer"
+            class="full"
+            disabled>
+        확인 타이머 시작
+    </button>
+
+    <p id="timerState">
+        타이머 시작 전
+    </p>
+
+    <button id="enableAlarm"
+            class="green full">
+        경보음 활성화 및 시험
+    </button>
+
+    <button id="muteAlarm"
+            class="gray full">
+        현재 경보음 정지
+    </button>
+
+    <p id="alarmState">
+        경보음 미활성화
+    </p>
+
+    <small>
+        경보음 정지는 위험 해제 또는
+        작업 재개 승인을 의미하지 않습니다.
+        화면 잠금 상태에서는 경보가
+        작동하지 않을 수 있습니다.
+    </small>
+
+</section>
+
 
     <div class="summary">
 
@@ -576,6 +671,23 @@ function workerCard(w) {
     }
 
     card.append(info);
+    
+const timerBox = element(
+    'div',
+    undefined,
+    'timer-box timer-unknown'
+);
+
+timerBox.dataset.workerTimer = w.id;
+
+timerBox.append(
+    element('div', '직접 통화 확인'),
+    element('strong', '--:--', 'timer-value'),
+    element('div', '확인 대기', 'timer-label')
+);
+
+card.append(timerBox);
+
 
     const actions = element(
         'div', undefined, 'actions'
@@ -669,6 +781,7 @@ function render(data) {
 
     lastData = data;
     lastGood = Date.now();
+    serverOffset = Number(data.serverTime) - Date.now();
 
     $('dashboard').hidden = false;
 
@@ -729,6 +842,7 @@ function render(data) {
     $('workers').replaceChildren(
         ...workers.map(workerCard)
     );
+    updateTimers();
 
     controls();
 
@@ -1025,7 +1139,373 @@ window.addEventListener(
     }
 );
 
+// ========================================
+// 개인별 직접 통화 확인 타이머
+// 시험 환경 전용
+// ========================================
+
+let serverOffset = 0;
+let audioContext = null;
+let alarmEnabled = false;
+let mutedKey = '';
+let activeAlarmKey = '';
+let lastBeep = 0;
+
+function playBeep() {
+
+    if (
+        !alarmEnabled ||
+        !audioContext ||
+        audioContext.state !== 'running' ||
+        document.hidden
+    ) {
+        return;
+    }
+
+    const oscillator =
+        audioContext.createOscillator();
+
+    const gain =
+        audioContext.createGain();
+
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 850;
+
+    gain.gain.setValueAtTime(
+        0.12,
+        audioContext.currentTime
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audioContext.currentTime + 0.45
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+    oscillator.stop(
+        audioContext.currentTime + 0.45
+    );
+
+    if (navigator.vibrate) {
+        navigator.vibrate([250, 120, 250]);
+    }
+
+}
+
+function durationText(ms) {
+
+    const seconds =
+        Math.ceil(Math.abs(ms) / 1000);
+
+    const minutes =
+        Math.floor(seconds / 60);
+
+    return String(minutes).padStart(2, '0') +
+        ':' +
+        String(seconds % 60).padStart(2, '0');
+
+}
+
+function updateTimers() {
+
+    const valid = fresh() &&
+        lastData &&
+        Array.isArray(lastData.workers);
+
+    const started = Boolean(
+        valid &&
+        lastData.checkStartedAt &&
+        lastData.checkIntervalMs
+    );
+
+    $('startTimer').disabled =
+        !valid || busy || started;
+
+    $('timerMinutes').disabled =
+        !valid || started;
+
+    $('timerState').textContent =
+        !valid
+            ? '서버 상태 확인 불가'
+            : started
+                ? '확인 주기: ' +
+                  lastData.checkIntervalMs / 60000 +
+                  '분'
+                : '타이머 시작 전';
+
+    const alarms = [];
+
+    if (valid) {
+
+        const now =
+            Date.now() + serverOffset;
+
+        for (const w of lastData.workers) {
+
+            const box = document.querySelector(
+                '[data-worker-timer="' + w.id + '"]'
+            );
+
+            const abnormal =
+                w.phoneResult === 'abnormal';
+
+            const noAnswer =
+                w.phoneResult === 'no_answer';
+
+            if (abnormal || noAnswer) {
+
+                alarms.push(
+                    w.id + ':' +
+                    w.phoneResult + ':' +
+                    w.lastPhoneCheck
+                );
+
+            }
+
+            if (w.emergencyAt) {
+
+                alarms.push(
+                    w.id + ':SOS:' + w.emergencyAt
+                );
+
+            }
+
+            if (!box) continue;
+
+            const value =
+                box.querySelector('.timer-value');
+
+            const label =
+                box.querySelector('.timer-label');
+
+            box.className = 'timer-box';
+
+            if (!started) {
+
+                box.classList.add(
+                    abnormal || noAnswer
+                        ? 'timer-danger'
+                        : 'timer-unknown'
+                );
+
+                value.textContent = '--:--';
+
+                label.textContent =
+                    abnormal
+                        ? '이상 발생 — 즉시 대응'
+                        : noAnswer
+                            ? '미응답 — 직접 확인 필요'
+                            : '타이머 시작 전';
+
+                continue;
+
+            }
+
+            const reference = Math.max(
+                lastData.checkStartedAt,
+                w.lastConfirmedAt || 0
+            );
+
+            const due =
+                reference + lastData.checkIntervalMs;
+
+            const remaining = due - now;
+
+            value.textContent =
+                (remaining < 0 ? '+' : '') +
+                durationText(remaining);
+
+            if (
+                remaining <= 0 ||
+                abnormal ||
+                noAnswer
+            ) {
+
+                box.classList.add('timer-danger');
+
+                label.textContent =
+                    abnormal
+                        ? '이상 발생 — 즉시 대응'
+                        : noAnswer
+                            ? '미응답 — 직접 확인 필요'
+                            : '확인시간 초과';
+
+                if (remaining <= 0) {
+
+                    alarms.push(
+                        w.id + ':overdue:' + due
+                    );
+
+                }
+
+            } else if (remaining <= 60000) {
+
+                box.classList.add('timer-warning');
+
+                label.textContent =
+                    '직접 통화 확인 임박';
+
+            } else {
+
+                box.classList.add('timer-normal');
+
+                label.textContent =
+                    '다음 직접 통화 확인까지';
+
+            }
+
+        }
+
+        if (lastData.stopRequestedAt) {
+
+            alarms.push(
+                'STOP:' + lastData.stopRequestedAt
+            );
+
+        }
+
+    } else if (session) {
+
+        alarms.push('connection-lost');
+
+    }
+
+    activeAlarmKey =
+        alarms.sort().join('|');
+
+    if (
+        activeAlarmKey &&
+        activeAlarmKey !== mutedKey
+    ) {
+
+        $('alarmState').textContent =
+            alarmEnabled
+                ? '경보 발생 — 직접 확인 및 조치 필요'
+                : '경보 발생 — 경보음 미활성화';
+
+        if (Date.now() - lastBeep >= 5000) {
+
+            lastBeep = Date.now();
+            playBeep();
+
+        }
+
+    } else {
+
+        $('alarmState').textContent =
+            activeAlarmKey
+                ? '현재 경보음 정지됨 — 경고는 유지'
+                : alarmEnabled
+                    ? '경보음 활성화됨'
+                    : '경보음 미활성화';
+
+    }
+
+}
+
+$('startTimer').onclick = async () => {
+
+    if (!fresh() || busy) return;
+
+    const minutes =
+        Number($('timerMinutes').value);
+
+    if (![1, 5, 10, 15, 30].includes(minutes)) {
+        return;
+    }
+
+    if (!confirm(
+        minutes + '분 주기로 시험용 직접 통화 확인을 시작합니까?'
+    )) {
+        return;
+    }
+
+    await sendAction(
+        'start_check_timer',
+        {minutes}
+    );
+
+};
+
+$('enableAlarm').onclick = async () => {
+
+    try {
+
+        const AudioClass =
+            window.AudioContext ||
+            window.webkitAudioContext;
+
+        if (!AudioClass) {
+
+            throw new Error(
+                '경보음 기능 미지원'
+            );
+
+        }
+
+        if (!audioContext) {
+
+            audioContext =
+                new AudioClass();
+
+        }
+
+        await audioContext.resume();
+
+        alarmEnabled = true;
+        mutedKey = '';
+
+        playBeep();
+        updateTimers();
+
+    } catch (e) {
+
+        alarmEnabled = false;
+
+        $('alarmState').textContent =
+            '경보음 활성화 실패: ' + e.message;
+
+    }
+
+};
+
+$('muteAlarm').onclick = () => {
+
+    mutedKey = activeAlarmKey;
+
+    if (navigator.vibrate) {
+        navigator.vibrate(0);
+    }
+
+    updateTimers();
+
+};
+
+$('disconnect').addEventListener(
+    'click',
+    () => {
+
+        mutedKey = '';
+        activeAlarmKey = '';
+        lastBeep = 0;
+        alarmEnabled = false;
+
+        if (navigator.vibrate) {
+            navigator.vibrate(0);
+        }
+
+        updateTimers();
+
+    }
+);
+
+setInterval(updateTimers, 1000);
+
 </script>
+ 
 
 </body>
 </html>
