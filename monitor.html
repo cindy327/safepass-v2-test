@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAFE PASS 감시인 시험</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #edf2f7;
+    color: #152d49;
+    font: 18px system-ui, sans-serif;
+}
+
+main {
+    max-width: 600px;
+    margin: auto;
+    padding: 16px;
+}
+
+header, section {
+    background: white;
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 14px;
+}
+
+header {
+    background: #17365d;
+    color: white;
+}
+
+h1 {
+    font-size: 26px;
+    margin: 0 0 8px;
+}
+
+h2 {
+    font-size: 21px;
+    margin: 0 0 12px;
+}
+
+p {
+    line-height: 1.5;
+    margin: 8px 0;
+}
+
+label {
+    display: block;
+    margin: 12px 0 5px;
+}
+
+input, button {
+    font: inherit;
+    width: 100%;
+    min-height: 52px;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 5px 0;
+}
+
+input {
+    border: 1px solid #78889a;
+}
+
+button {
+    border: 0;
+    background: #17478a;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.danger {
+    background: #a21b1b;
+}
+
+.warning {
+    background: #fff0d0;
+    color: #6d4300;
+}
+
+.status {
+    font-weight: 700;
+    font-size: 22px;
+}
+
+small {
+    display: block;
+    line-height: 1.5;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid #e3a000;
+    outline-offset: 2px;
+}
+
+[hidden] {
+    display: none !important;
+}
+</style>
+</head>
+
+<body>
+
+<main>
+
+    <header>
+        <h1>SAFE PASS 2.0</h1>
+        <p>감시인 전용 · 시험 환경</p>
+    </header>
+
+    <section class="warning">
+        <strong>현장 사용 금지 — 통신 시험용</strong>
+        <p>
+            통신 연결은 생존이나 안전을 보증하지 않습니다.
+            직접 통화와 현장 감시를 대체하지 않습니다.
+        </p>
+    </section>
+
+    <section id="login">
+
+        <h2>시험 세션 연결</h2>
+
+        <label for="sid">세션 ID</label>
+
+        <input
+            id="sid"
+            autocomplete="off"
+            spellcheck="false"
+        >
+
+        <label for="tok">감시인 토큰</label>
+
+        <input
+            id="tok"
+            type="password"
+            autocomplete="off"
+        >
+
+        <button id="connect">
+            연결하기
+        </button>
+
+    </section>
+
+    <section>
+
+        <h2>서버 및 통신 상태</h2>
+
+        <p
+            id="network"
+            class="status"
+            role="status"
+            aria-live="polite"
+        >
+            미연결
+        </p>
+
+        <p id="detail">
+            서버 응답 없음
+        </p>
+
+        <p id="worker">
+            작업자 통신: 확인 불가
+        </p>
+
+        <p id="monitor">
+            감시인 통신: 확인 불가
+        </p>
+
+        <p id="ack">
+            작업자 응답: 확인 불가
+        </p>
+
+        <p id="phone">
+            직접 통화 기록: 확인 불가
+        </p>
+
+        <p id="stop">
+            작업중지 상태: 확인 불가
+        </p>
+
+        <p id="sos">
+            긴급 신호: 확인 불가
+        </p>
+
+    </section>
+
+    <section>
+
+        <h2>감시인 조치</h2>
+
+        <button id="phoneBtn" disabled>
+            직접 통화 완료 기록
+        </button>
+
+        <small>
+            실제 통화로 작업자 상태를 확인한 후에만
+            누르세요. 이 버튼은 전화를 걸지 않습니다.
+        </small>
+
+        <button
+            id="stopBtn"
+            class="danger"
+            disabled
+        >
+            시험 작업중지 요청
+        </button>
+
+        <small>
+            수신 확인은 대피 완료를 의미하지 않습니다.
+        </small>
+
+        <button id="disconnect" disabled>
+            연결 종료
+        </button>
+
+        <p
+            id="message"
+            role="status"
+            aria-live="polite"
+        ></p>
+
+    </section>
+
+</main>
+
+<script src="monitor-client.js" defer></script>
+
+</body>
+</html>
