@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KORAIL SAFE PASS 2.0</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    --navy: #17365d;
+    --blue: #1754a1;
+    --green: #18764c;
+    --red: #b91c1c;
+    --gray: #64748b;
+}
+
+body {
+    margin: 0;
+    background: #edf2f7;
+    color: #172b45;
+    font-family: system-ui, sans-serif;
+    font-size: 16px;
+}
+
+main {
+    max-width: 760px;
+    margin: auto;
+    padding: 15px;
+}
+
+header {
+    background: var(--navy);
+    color: white;
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 15px;
+}
+
+header h1 {
+    font-size: 26px;
+    margin: 0 0 6px;
+}
+
+header p {
+    margin: 5px 0;
+}
+
+.panel {
+    background: white;
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 8px #00000008;
+}
+
+.warning {
+    background: #fff0d0;
+    color: #754500;
+    line-height: 1.6;
+}
+
+h2 {
+    font-size: 21px;
+    margin: 0 0 14px;
+}
+
+h3 {
+    margin: 0;
+    font-size: 21px;
+}
+
+label {
+    display: block;
+    margin: 10px 0 5px;
+}
+
+input, button, .call {
+    min-height: 50px;
+    padding: 12px;
+    font: inherit;
+    border-radius: 9px;
+}
+
+input {
+    width: 100%;
+    border: 1px solid #aab5c2;
+}
+
+button {
+    border: none;
+    color: white;
+    background: var(--blue);
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.full {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.green {
+    background: var(--green);
+}
+
+.red {
+    background: var(--red);
+}
+
+.gray {
+    background: var(--gray);
+}
+
+.summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin-bottom: 15px;
+}
+
+.metric {
+    background: white;
+    padding: 16px 5px;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.metric span {
+    display: block;
+    color: var(--gray);
+    font-size: 13px;
+}
+
+.metric strong {
+    display: block;
+    font-size: 30px;
+    margin-top: 6px;
+}
+
+.good {
+    color: var(--green);
+}
+
+.bad {
+    color: var(--red);
+}
+
+.worker-card {
+    background: white;
+    padding: 18px;
+    border-radius: 14px;
+    margin-bottom: 12px;
+    border-left: 5px solid #94a3b8;
+}
+
+.worker-card.connected {
+    border-left-color: var(--green);
+}
+
+.worker-card.alert {
+    border-left-color: var(--red);
+    background: #fff1f2;
+}
+
+.worker-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.worker-role {
+    color: var(--gray);
+    font-size: 14px;
+    margin-top: 5px;
+}
+
+.info {
+    background: #f1f5f9;
+    padding: 12px;
+    border-radius: 9px;
+    margin: 12px 0;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.actions button {
+    min-height: 54px;
+}
+
+.call {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-decoration: none;
+    color: white;
+    background: var(--blue);
+    font-weight: bold;
+}
+
+.stop {
+    min-height: 75px;
+    font-size: 22px;
+    width: 100%;
+}
+
+.alert-box {
+    background: var(--red);
+    color: white;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+    font-size: 19px;
+    font-weight: bold;
+}
+
+#message {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+small {
+    display: block;
+    line-height: 1.6;
+}
+
+[hidden] {
+    display: none !important;
+}
+</style>
+</head>
+
+<body>
+
+<main>
+
+<header>
+    <h1>KORAIL SAFE PASS 2.0</h1>
+    <p>밀폐공간 다중 작업자 통합 감시</p>
+    <small>감시인 전용 · TEST VERSION</small>
+</header>
+
+<section class="panel warning">
+    <strong>시험 환경 — 실제 현장 사용 금지</strong>
+    <br>
+    통신 신호와 과거 통화 기록은 현재의
+    생존 및 안전을 보증하지 않습니다.
+    직접 감시와 비상 대응 절차를 유지하십시오.
+</section>
+
+<section class="panel" id="login">
+
+    <h2>감시인 세션 연결</h2>
+
+    <label for="sid">세션 ID</label>
+    <input id="sid"
+           autocomplete="off"
+           spellcheck="false">
+
+    <label for="tok">감시인 토큰</label>
+    <input id="tok"
+           type="password"
+           autocomplete="off">
+
+    <button id="connect" class="full">
+        연결하기
+    </button>
+
+</section>
+
+<section class="panel">
+
+    <h2 id="site">작업개소 미확인</h2>
+
+    <strong id="network" role="status">
+        서버 미연결
+    </strong>
+
+    <p id="updated">최근 조회: 없음</p>
+
+    <small>
+        최근 통신은 기기 연결 신호이며
+        작업자의 생존확인이 아닙니다.
+    </small>
+
+</section>
+
+<section id="dashboard" hidden>
+
+    <div class="summary">
+
+        <div class="metric">
+            <span>등록 인원</span>
+            <strong id="total">--</strong>
+        </div>
+
+        <div class="metric">
+            <span>최근 통신</span>
+            <strong id="online" class="good">--</strong>
+        </div>
+
+        <div class="metric">
+            <span>통신 확인 필요</span>
+            <strong id="offline" class="bad">--</strong>
+        </div>
+
+    </div>
+
+    <div id="sosAlert"
+         class="alert-box"
+         role="alert"
+         hidden>
+    </div>
+
+    <div id="stopAlert"
+         class="alert-box"
+         role="alert"
+         hidden>
+    </div>
+
+    <h2>작업자별 모니터링</h2>
+
+    <div id="workers"></div>
+
+    <section class="panel">
+
+        <button id="stopBtn"
+                class="red stop"
+                disabled>
+            전체 작업중지 요청
+        </button>
+
+        <p>
+            <small>
+                버튼 전송과 실제 작업중지·대피는
+                별도로 확인해야 합니다.
+            </small>
+        </p>
+
+        <button id="disconnect"
+                class="gray full">
+            연결 종료
+        </button>
+
+    </section>
+
+</section>
+
+<section class="panel">
+    <p id="message"
+       role="status"
+       aria-live="polite">
+        세션 연결 대기 중
+    </p>
+</section>
+
+</main>
+
+<script>
+
+'use strict';
+
+const API =
+    'https://safepass-monitor.myeongeunyang495.workers.dev';
+
+const $ = id => document.getElementById(id);
+
+let session = '';
+let token = '';
+let timer = null;
+let busy = false;
+let generation = 0;
+let lastGood = 0;
+let lastData = null;
+let activeRequest = null;
+
+const fmt = value => value
+    ? new Date(value).toLocaleString('ko-KR')
+    : '기록 없음';
+
+const phoneLabels = {
+    confirmed: '직접 통화로 상태 확인',
+    no_answer: '미응답',
+    abnormal: '이상 발생'
+};
+
+function element(tag, text, className) {
+
+    const e = document.createElement(tag);
+
+    if (text !== undefined) {
+        e.textContent = text;
+    }
+
+    if (className) {
+        e.className = className;
+    }
+
+    return e;
+
+}
+
+function message(text) {
+    $('message').textContent = text;
+}
+
+function fresh() {
+
+    return Boolean(
+        session &&
+        lastGood &&
+        !document.hidden &&
+        Date.now() - lastGood < 12000
+    );
+
+}
+
+function controls() {
+
+    const enabled = fresh() && !busy;
+
+    $('stopBtn').disabled = !enabled;
+
+    document.querySelectorAll('.recordBtn')
+        .forEach(b => {
+            b.disabled = !enabled;
+        });
+
+}
+
+function unknown(reason) {
+
+    lastGood = 0;
+
+    $('network').textContent = reason;
+    $('network').className = 'bad';
+
+    $('updated').textContent =
+        '현재 상태 확인 불가';
+
+    $('online').textContent = '--';
+    $('offline').textContent = '--';
+
+    // 과거에 확인된 긴급신호는 지우지 않음
+
+    $('workers').replaceChildren();
+
+    $('workers').append(
+        element(
+            'div',
+            '현재 작업자 상태 확인 불가. 직접 연락이 필요합니다.',
+            'panel warning'
+        )
+    );
+
+    controls();
+
+}
+
+function workerCard(w) {
+
+    const card = element(
+        'article',
+        undefined,
+        'worker-card'
+    );
+
+    if (w.connected) {
+        card.classList.add('connected');
+    }
+
+    if (
+        w.emergencyAt ||
+        w.phoneResult === 'abnormal' ||
+        w.phoneResult === 'no_answer'
+    ) {
+        card.classList.add('alert');
+    }
+
+    const top = element(
+        'div', undefined, 'worker-top'
+    );
+
+    const identity = element('div');
+
+    identity.append(
+        element('h3', w.name),
+        element('div', w.role, 'worker-role')
+    );
+
+    top.append(
+        identity,
+        element(
+            'strong',
+            w.connected
+                ? '최근 신호 있음'
+                : '최근 신호 없음',
+            w.connected ? 'good' : 'bad'
+        )
+    );
+
+    card.append(top);
+
+    const info = element(
+        'div', undefined, 'info'
+    );
+
+    info.append(
+
+        element(
+            'div',
+            '최근 통신: ' + fmt(w.lastSeen)
+        ),
+
+        element(
+            'div',
+            '직접 응답: ' + fmt(w.lastAck)
+        ),
+
+        element(
+            'div',
+            '최근 통화: ' + fmt(w.lastPhoneCheck)
+        ),
+
+        element(
+            'div',
+            '통화 결과: ' +
+            (
+                phoneLabels[w.phoneResult] ||
+                '미확인'
+            )
+        ),
+
+        element(
+            'div',
+            'SOS: ' +
+            (
+                w.emergencyAt
+                    ? fmt(w.emergencyAt)
+                    : '기록 없음'
+            ),
+            w.emergencyAt ? 'bad' : ''
+        )
+
+    );
+
+    if (lastData.stopRequestedAt) {
+
+        info.append(
+
+            element(
+                'strong',
+                w.stopReceivedAt
+                    ? '중지 요청 수신 확인 · 대피 미확인'
+                    : '작업중지 수신 미확인',
+                w.stopReceivedAt ? '' : 'bad'
+            )
+
+        );
+
+    }
+
+    card.append(info);
+
+    const actions = element(
+        'div', undefined, 'actions'
+    );
+
+    // 전화번호가 올바른 경우에만 전화 연결
+
+    const phone = String(
+        w.phone || ''
+    ).replace(/[\s()-]/g, '');
+
+    if (/^\+?[0-9]{7,15}$/.test(phone)) {
+
+        const call = element(
+            'a',
+            '☎ 전화 걸기',
+            'call'
+        );
+
+        call.href = 'tel:' + phone;
+
+        actions.append(call);
+
+    } else {
+
+        const call = element(
+            'button',
+            '전화번호 미등록',
+            'gray'
+        );
+
+        call.disabled = true;
+
+        actions.append(call);
+
+    }
+
+    const record = element(
+        'button',
+        '통화 결과 기록',
+        'green recordBtn'
+    );
+
+    record.onclick = () => {
+
+        if (!fresh() || busy) return;
+
+        const result = prompt(
+            w.name + ' 통화 결과\n\n' +
+            '1: 직접 통화로 상태 확인\n' +
+            '2: 미응답\n' +
+            '3: 이상 발생\n\n' +
+            '번호를 입력하세요.'
+        );
+
+        const values = {
+            '1': 'confirmed',
+            '2': 'no_answer',
+            '3': 'abnormal'
+        };
+
+        if (
+            result === null ||
+            !values[result.trim()]
+        ) {
+            return;
+        }
+
+        if (!fresh() || busy) {
+            message(
+                '서버 상태 확인 후 다시 기록하세요.'
+            );
+            return;
+        }
+
+        sendAction('phone_check', {
+            workerId: w.id,
+            result: values[result.trim()]
+        });
+
+    };
+
+    actions.append(record);
+    card.append(actions);
+
+    return card;
+
+}
+
+function render(data) {
+
+    lastData = data;
+    lastGood = Date.now();
+
+    $('dashboard').hidden = false;
+
+    $('site').textContent = data.site;
+
+    $('network').textContent =
+        '서버 응답 확인';
+
+    $('network').className = 'good';
+
+    $('updated').textContent =
+        '최근 조회: ' + fmt(lastGood);
+
+    const workers = data.workers;
+
+    $('total').textContent = workers.length;
+
+    const online = workers.filter(
+        w => w.connected
+    ).length;
+
+    $('online').textContent = online;
+
+    $('offline').textContent =
+        workers.length - online;
+
+    const sos = workers.filter(
+        w => w.emergencyAt
+    );
+
+    $('sosAlert').hidden = sos.length === 0;
+
+    if (sos.length) {
+
+        $('sosAlert').textContent =
+            '긴급 SOS 기록: ' +
+            sos.map(w => w.name).join(', ') +
+            ' — 직접 비상 대응 필요';
+
+    }
+
+    $('stopAlert').hidden =
+        !data.stopRequestedAt;
+
+    if (data.stopRequestedAt) {
+
+        const received = workers.filter(
+            w => w.stopReceivedAt
+        ).length;
+
+        $('stopAlert').textContent =
+            '전체 작업중지 요청됨 / 수신 확인 ' +
+            received + '명 / ' +
+            workers.length + '명 · 대피 별도 확인';
+
+    }
+
+    $('workers').replaceChildren(
+        ...workers.map(workerCard)
+    );
+
+    controls();
+
+}
+
+async function send(action, extra = {}) {
+
+    if (!session || busy || document.hidden) {
+        return false;
+    }
+
+    busy = true;
+
+    controls();
+
+    const g = generation;
+
+    const controller = new AbortController();
+
+    activeRequest = controller;
+
+    const timeout = setTimeout(
+        () => controller.abort(),
+        7000
+    );
+
+    try {
+
+        const response = await fetch(
+
+            API + '/v3/session/' +
+            encodeURIComponent(session),
+
+            {
+
+                method: 'POST',
+
+                headers: {
+                    'Authorization': 'Bearer ' + token,
+                    'Content-Type': 'application/json'
+                },
+
+                body: JSON.stringify({
+                    action,
+                    ...extra
+                }),
+
+                cache: 'no-store',
+
+                signal: controller.signal
+
+            }
+
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                'HTTP ' + response.status
+            );
+        }
+
+        const data = await response.json();
+
+        if (
+            !data.ok ||
+            data.role !== 'monitor' ||
+            data.sessionId !== session ||
+            !Array.isArray(data.workers)
+        ) {
+
+            throw new Error(
+                '감시인 권한 또는 응답 오류'
+            );
+
+        }
+
+        if (
+            g !== generation ||
+            document.hidden
+        ) {
+            return false;
+        }
+
+        render(data);
+
+        return true;
+
+    } catch (e) {
+
+        if (g === generation) {
+
+            unknown('서버 통신 오류');
+
+            message(
+                '응답 확인 실패: ' +
+                e.message +
+                ' — 직접 연락으로 확인하세요.'
+            );
+
+        }
+
+        return false;
+
+    } finally {
+
+        clearTimeout(timeout);
+
+        activeRequest = null;
+        busy = false;
+
+        controls();
+
+    }
+
+}
+
+async function sendAction(action, extra = {}) {
+
+    const ok = await send(action, extra);
+
+    message(
+        ok
+            ? '서버 기록 완료: ' + fmt(Date.now())
+            : '기록 확인 실패 — 직접 확인 필요'
+    );
+
+}
+
+$('connect').onclick = async () => {
+
+    if (busy || session) return;
+
+    const s = $('sid').value.trim();
+    const t = $('tok').value.trim();
+
+    if (
+        !/^[a-f0-9-]{36}$/i.test(s) ||
+        !t
+    ) {
+
+        message(
+            '세션 ID와 감시인 토큰을 확인하세요.'
+        );
+
+        return;
+
+    }
+
+    generation++;
+
+    session = s;
+    token = t;
+
+    $('connect').disabled = true;
+
+    const ok = await send('heartbeat');
+
+    $('connect').disabled = false;
+
+    if (!ok) {
+
+        session = '';
+        token = '';
+
+        return;
+
+    }
+
+    $('tok').value = '';
+    $('login').hidden = true;
+
+    message('다중 작업자 세션 연결 완료');
+
+    clearInterval(timer);
+
+    timer = setInterval(() => {
+
+        if (!document.hidden) {
+            send('heartbeat');
+        }
+
+    }, 5000);
+
+};
+
+$('stopBtn').onclick = () => {
+
+    if (!fresh() || busy) return;
+
+    if (
+        confirm(
+            '모든 작업자에게 시험 작업중지 요청을 전송합니까?'
+        )
+    ) {
+
+        sendAction('stop');
+
+    }
+
+};
+
+$('disconnect').onclick = () => {
+
+    generation++;
+
+    clearInterval(timer);
+
+    if (activeRequest) {
+        activeRequest.abort();
+    }
+
+    timer = null;
+
+    session = '';
+    token = '';
+    lastData = null;
+    lastGood = 0;
+
+    $('tok').value = '';
+    $('login').hidden = false;
+    $('dashboard').hidden = true;
+    $('sosAlert').hidden = true;
+    $('stopAlert').hidden = true;
+
+    $('site').textContent =
+        '작업개소 미확인';
+
+    $('total').textContent = '--';
+
+    unknown('연결 종료');
+
+    message('감시인 연결 종료');
+
+};
+
+setInterval(() => {
+
+    if (
+        session &&
+        lastGood &&
+        Date.now() - lastGood > 12000
+    ) {
+
+        unknown('최근 서버 응답 없음');
+
+    }
+
+}, 1000);
+
+document.addEventListener(
+    'visibilitychange',
+    () => {
+
+        if (!session) return;
+
+        if (document.hidden) {
+
+            unknown(
+                '화면 비활성 — 현재 상태 확인 불가'
+            );
+
+        } else {
+
+            send('heartbeat');
+
+        }
+
+    }
+);
+
+window.addEventListener(
+    'offline',
+    () => {
+
+        if (session) {
+
+            unknown('인터넷 연결 끊김');
+
+        }
+
+    }
+);
+
+window.addEventListener(
+    'online',
+    () => {
+
+        if (session && !document.hidden) {
+
+            send('heartbeat');
+
+        }
+
+    }
+);
+
+</script>
+
+</body>
+</html>
