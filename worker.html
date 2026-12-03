@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAFE PASS 작업자 시험</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #edf2f7;
+    color: #152d49;
+    font-family: system-ui, sans-serif;
+    font-size: 19px;
+}
+
+main {
+    max-width: 600px;
+    margin: auto;
+    padding: 16px;
+}
+
+header, section {
+    padding: 20px;
+    border-radius: 14px;
+    background: white;
+    margin-bottom: 15px;
+}
+
+header {
+    background: #17365d;
+    color: white;
+}
+
+h1 {
+    font-size: 27px;
+    margin: 0;
+}
+
+h2 {
+    font-size: 23px;
+    margin-top: 0;
+}
+
+p {
+    line-height: 1.5;
+}
+
+label {
+    display: block;
+    margin-top: 12px;
+}
+
+input, button {
+    width: 100%;
+    min-height: 60px;
+    padding: 14px;
+    margin: 6px 0;
+    border-radius: 10px;
+    font: inherit;
+}
+
+input {
+    border: 1px solid #8291a3;
+}
+
+button {
+    background: #17478a;
+    color: white;
+    border: none;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.green {
+    background: #176b45;
+}
+
+.red {
+    background: #b91c1c;
+}
+
+.gray {
+    background: #526174;
+}
+
+.sos {
+    min-height: 95px;
+    font-size: 28px;
+}
+
+.warning {
+    background: #fff0d0;
+    color: #754500;
+}
+
+.alert {
+    background: #b91c1c;
+    color: white;
+    border: 4px solid #7f1d1d;
+}
+
+.status {
+    font-size: 24px;
+    font-weight: bold;
+}
+
+small {
+    display: block;
+    line-height: 1.5;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid #e3a000;
+    outline-offset: 2px;
+}
+</style>
+</head>
+
+<body>
+
+<main>
+
+<header>
+    <h1>SAFE PASS 2.0</h1>
+    <p>작업자 전용 · 시험 환경</p>
+</header>
+
+<section class="warning">
+    <strong>현장 사용 금지 — 통신 시험용</strong>
+    <p>
+        본 화면은 실제 감시, 직접 통화 및
+        비상 대응 절차를 대체하지 않습니다.
+    </p>
+</section>
+
+<section id="login">
+
+    <h2>작업 세션 연결</h2>
+
+    <label for="sid">세션 ID</label>
+    <input id="sid"
+           autocomplete="off"
+           spellcheck="false">
+
+    <label for="tok">작업자 토큰</label>
+    <input id="tok"
+           type="password"
+           autocomplete="off">
+
+    <button id="connect">
+        연결하기
+    </button>
+
+</section>
+
+<section>
+
+    <h2>통신 상태</h2>
+
+    <p id="network"
+       class="status"
+       role="status"
+       aria-live="polite">
+        미연결
+    </p>
+
+    <p id="monitor">
+        감시인 통신: 확인 불가
+    </p>
+
+    <p id="lastAck">
+        최근 작업자 응답: 확인 불가
+    </p>
+
+    <p id="phone">
+        직접 통화 기록: 확인 불가
+    </p>
+
+    <p id="sosStatus">
+        긴급 신호: 확인 불가
+    </p>
+
+</section>
+
+<section id="stopAlert"
+         class="alert"
+         role="alert"
+         hidden>
+
+    <h2>긴급 작업중지 요청</h2>
+
+    <p>
+        감시인으로부터 작업중지 요청이
+        전달되었습니다.
+    </p>
+
+    <p>
+        실제 상황에서는 즉시 작업을 중지하고
+        정해진 대피 절차를 따르십시오.
+    </p>
+
+    <button id="stopAck"
+            class="gray"
+            disabled>
+        작업중지 요청 수신 확인
+    </button>
+
+    <small>
+        수신 확인은 대피 완료를 의미하지 않습니다.
+    </small>
+
+</section>
+
+<section>
+
+    <h2>작업자 조치</h2>
+
+    <button id="ackBtn"
+            class="green"
+            disabled>
+        작업자 응답 전송
+    </button>
+
+    <small>
+        직접 응답 시각을 감시인 화면에 기록합니다.
+    </small>
+
+    <button id="sosBtn"
+            class="red sos"
+            disabled>
+        긴급 SOS
+    </button>
+
+    <small>
+        시험 신호입니다.
+        실제 구조 요청을 대신하지 않습니다.
+    </small>
+
+    <button id="disconnect"
+            class="gray"
+            disabled>
+        연결 종료
+    </button>
+
+    <p id="message"
+       role="status"
+       aria-live="polite"></p>
+
+</section>
+
+</main>
+
+<script>
+'use strict';
+
+const API =
+    'https://safepass-monitor.myeongeunyang495.workers.dev';
+
+const $ = id => document.getElementById(id);
+
+let session = '';
+let token = '';
+let timer = null;
+let busy = false;
+let generation = 0;
+let lastGood = 0;
+let stopPending = false;
+
+const fmt = v => v
+    ? new Date(v).toLocaleString('ko-KR')
+    : '기록 없음';
+
+function controls(on) {
+
+    $('ackBtn').disabled = !on || busy;
+    $('sosBtn').disabled = !on || busy;
+
+    $('stopAck').disabled =
+        !on || busy || !stopPending;
+
+}
+
+function unknown(reason) {
+
+    lastGood = 0;
+
+    controls(false);
+
+    $('network').textContent = reason;
+
+    $('monitor').textContent =
+        '감시인 통신: 확인 불가';
+
+    $('lastAck').textContent =
+        '최근 작업자 응답: 확인 불가';
+
+    $('phone').textContent =
+        '직접 통화 기록: 확인 불가';
+
+    $('sosStatus').textContent =
+        '긴급 신호: 확인 불가';
+
+    // 기존 작업중지 경고는
+    // 통신 오류가 발생해도 숨기지 않음
+}
+
+function render(d) {
+
+    lastGood = Date.now();
+
+    $('network').textContent =
+        '서버 응답 확인';
+
+    $('monitor').textContent =
+        '감시인 통신: ' +
+        (d.monitorConnected
+            ? '최근 신호 있음'
+            : '최근 신호 없음');
+
+    $('lastAck').textContent =
+        '최근 작업자 응답: ' +
+        fmt(d.lastAck);
+
+    $('phone').textContent =
+        '직접 통화 기록: ' +
+        fmt(d.lastPhoneCheck);
+
+    $('sosStatus').textContent =
+        '긴급 신호: ' +
+        (d.emergency
+            ? '발생 기록 있음'
+            : '발생 기록 없음');
+
+    stopPending =
+        d.stopRequested &&
+        !d.stopReceived;
+
+    if (d.stopRequested) {
+
+        $('stopAlert').hidden = false;
+
+        $('stopAck').textContent =
+            d.stopReceived
+                ? '수신 확인 완료 · 대피 별도 확인'
+                : '작업중지 요청 수신 확인';
+
+    } else {
+
+        $('stopAlert').hidden = true;
+
+    }
+
+}
+
+async function send(action) {
+
+    if (!session || busy) {
+        return false;
+    }
+
+    busy = true;
+
+    controls(false);
+
+    const g = generation;
+
+    const controller =
+        new AbortController();
+
+    const timeout = setTimeout(
+        () => controller.abort(),
+        7000
+    );
+
+    try {
+
+        const r = await fetch(
+            API + '/session/' +
+            encodeURIComponent(session),
+            {
+                method: 'POST',
+
+                headers: {
+                    'Authorization':
+                        'Bearer ' + token,
+
+                    'Content-Type':
+                        'application/json'
+                },
+
+                body: JSON.stringify({
+                    action
+                }),
+
+                cache: 'no-store',
+
+                signal: controller.signal
+            }
+        );
+
+        if (!r.ok) {
+            throw Error('HTTP ' + r.status);
+        }
+
+        const d = await r.json();
+
+        if (
+            !d.ok ||
+            d.role !== 'worker' ||
+            d.sessionId !== session
+        ) {
+            throw Error(
+                '작업자 권한 또는 응답 오류'
+            );
+        }
+
+        if (
+            g !== generation ||
+            document.hidden
+        ) {
+            return false;
+        }
+
+        render(d);
+
+        return true;
+
+    } catch (e) {
+
+        if (g === generation) {
+
+            unknown('통신 오류');
+
+            $('message').textContent =
+                '서버 응답 확인 실패: ' +
+                e.message +
+                ' — 직접 연락 필요';
+
+        }
+
+        return false;
+
+    } finally {
+
+        clearTimeout(timeout);
+
+        busy = false;
+
+        controls(
+            Boolean(session) &&
+            lastGood > 0 &&
+            !document.hidden &&
+            Date.now() - lastGood < 12000
+        );
+
+    }
+
+}
+
+$('connect').onclick = async () => {
+
+    if (busy || session) return;
+
+    const s = $('sid').value.trim();
+    const t = $('tok').value.trim();
+
+    if (
+        !/^[a-f0-9-]{36}$/i.test(s) ||
+        !t
+    ) {
+
+        $('message').textContent =
+            '세션 ID와 작업자 토큰을 확인하세요.';
+
+        return;
+
+    }
+
+    generation++;
+
+    session = s;
+    token = t;
+
+    $('connect').disabled = true;
+    $('message').textContent = '';
+
+    const g = generation;
+
+    const ok = await send('heartbeat');
+
+    $('connect').disabled = false;
+
+    if (g !== generation) return;
+
+    if (!ok) {
+
+        session = '';
+        token = '';
+        unknown('미연결');
+
+        return;
+
+    }
+
+    $('tok').value = '';
+
+    $('login').hidden = true;
+
+    $('disconnect').disabled = false;
+
+    clearInterval(timer);
+
+    timer = setInterval(() => {
+
+        if (!document.hidden) {
+
+            send('heartbeat');
+
+        }
+
+    }, 5000);
+
+};
+
+$('ackBtn').onclick = async () => {
+
+    if (busy) return;
+
+    $('message').textContent =
+        await send('ack')
+            ? '작업자 응답 전송 확인'
+            : '전송 확인 실패 — 직접 연락 필요';
+
+};
+
+$('sosBtn').onclick = async () => {
+
+    if (busy) return;
+
+    $('message').textContent =
+        await send('emergency')
+            ? '시험 SOS 서버 기록 확인'
+            : 'SOS 전송 확인 실패 — 직접 연락 필요';
+
+};
+
+$('stopAck').onclick = async () => {
+
+    if (busy) return;
+
+    $('message').textContent =
+        await send('stop_received')
+            ? '작업중지 요청 수신 확인 전송'
+            : '수신 확인 전송 실패';
+
+};
+
+$('disconnect').onclick = () => {
+
+    generation++;
+
+    clearInterval(timer);
+
+    timer = null;
+
+    session = '';
+    token = '';
+    stopPending = false;
+
+    $('tok').value = '';
+
+    $('login').hidden = false;
+
+    $('disconnect').disabled = true;
+
+    unknown('미연결');
+
+    $('message').textContent =
+        '연결 종료';
+
+};
+
+setInterval(() => {
+
+    if (
+        session &&
+        lastGood &&
+        Date.now() - lastGood > 12000
+    ) {
+
+        unknown('최근 서버 응답 없음');
+
+    }
+
+}, 1000);
+
+document.addEventListener(
+    'visibilitychange',
+    () => {
+
+        if (!session) return;
+
+        if (document.hidden) {
+
+            unknown(
+                '화면 비활성 — 통신 확인 불가'
+            );
+
+        } else {
+
+            send('heartbeat');
+
+        }
+
+    }
+);
+
+window.addEventListener(
+    'offline',
+    () => {
+
+        if (session) {
+
+            unknown('인터넷 연결 끊김');
+
+        }
+
+    }
+);
+
+window.addEventListener(
+    'online',
+    () => {
+
+        if (session && !document.hidden) {
+
+            send('heartbeat');
+
+        }
+
+    }
+);
+
+</script>
+
+</body>
+</html>
