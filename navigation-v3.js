@@ -42,12 +42,20 @@
             panel: "ai-panel"
         },
 
-        {
-            id: "permit",
-            title: "작업허가서",
-            icon: "📋",
-            panel: "pc-panel"
-        }
+       {
+    id: "permit",
+    title: "작업허가서",
+    icon: "📋",
+    panel: "pc-panel"
+},
+
+{
+    id: "approval",
+    title: "전자서명·결재",
+    icon: "✍️",
+    panel: "ap-panel"
+}
+
 
     ];
 
@@ -204,7 +212,7 @@
             #sp-menu-grid {
 
                 grid-template-columns:
-                    repeat(4,minmax(0,1fr));
+                    repeat(5,minmax(0,1fr));
 
             }
 
