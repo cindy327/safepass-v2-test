@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>KORAIL SAFE PASS 초대 관리</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #edf2f7;
+    color: #17365d;
+    font: 17px system-ui, sans-serif;
+}
+
+main {
+    max-width: 650px;
+    margin: auto;
+    padding: 15px;
+}
+
+header, section, article {
+    background: white;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+}
+
+header {
+    background: #17365d;
+    color: white;
+}
+
+h1 {
+    font-size: 25px;
+    margin: 0 0 8px;
+}
+
+h2 {
+    font-size: 21px;
+    margin: 0 0 12px;
+}
+
+h3 {
+    margin: 0 0 10px;
+}
+
+label {
+    display: block;
+    margin: 12px 0 5px;
+}
+
+input, button, textarea {
+    width: 100%;
+    min-height: 54px;
+    padding: 12px;
+    margin: 5px 0;
+    border-radius: 9px;
+    font: inherit;
+}
+
+input, textarea {
+    border: 1px solid #94a3b8;
+}
+
+textarea {
+    min-height: 110px;
+    overflow-wrap: anywhere;
+}
+
+button {
+    background: #1754a1;
+    color: white;
+    border: 0;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.kakao {
+    background: #FEE500;
+    color: #191919;
+}
+
+.green {
+    background: #18764c;
+}
+
+.red {
+    background: #b91c1c;
+}
+
+.gray {
+    background: #64748b;
+}
+
+.warning {
+    background: #fff0d0;
+    color: #754500;
+}
+
+small, p {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.status {
+    font-weight: bold;
+    color: #18764c;
+}
+
+[hidden] {
+    display: none !important;
+}
+</style>
+</head>
+
+<body>
+
+<main>
+
+<header>
+    <h1>KORAIL SAFE PASS 2.0</h1>
+    <p>개인별 초대 링크 관리</p>
+    <small>관리자 전용 · TEST VERSION</small>
+</header>
+
+<section class="warning">
+    <strong>시험 환경 — 실제 현장 사용 금지</strong>
+    <p>
+        초대 링크는 지정된 사람에게만 전달하세요.
+        발급 후 최대 10분 동안 유효하며
+        한 번만 사용할 수 있습니다.
+    </p>
+</section>
+
+<section id="login">
+
+    <h2>작업 세션 불러오기</h2>
+
+    <label for="sid">세션 ID</label>
+    <input id="sid" autocomplete="off">
+
+    <label for="monitorToken">감시인 토큰</label>
+    <input id="monitorToken"
+           type="password"
+           autocomplete="off">
+
+    <label for="adminKey">관리자 시험용 비밀번호</label>
+    <input id="adminKey"
+           type="password"
+           autocomplete="off">
+
+    <button id="loadBtn">
+        작업자 명단 불러오기
+    </button>
+
+</section>
+
+<section id="dashboard" hidden>
+
+    <h2 id="site">작업개소</h2>
+
+    <p id="count"></p>
+
+    <p class="status">
+        작업 세션 조회 완료
+    </p>
+
+    <div id="targets"></div>
+
+    <button id="logout" class="gray">
+        관리자 연결 종료
+    </button>
+
+</section>
+
+<section>
+
+    <p id="message"
+       role="status"
+       aria-live="polite">
+        작업 세션 연결 대기 중
+    </p>
+
+</section>
+
+</main>
+
+<script>
+'use strict';
+
+const API =
+    'https://safepass-monitor.myeongeunyang495.workers.dev';
+
+const $ = id =>
+    document.getElementById(id);
+
+let session = '';
+let monitorToken = '';
+let adminKey = '';
+let busy = false;
+
+const cards = [];
+
+function message(text) {
+    $('message').textContent = text;
+}
+
+function element(tag, text, className) {
+
+    const e = document.createElement(tag);
+
+    if (text !== undefined) {
+        e.textContent = text;
+    }
+
+    if (className) {
+        e.className = className;
+    }
+
+    return e;
+
+}
+
+function lock(value) {
+
+    busy = value;
+
+    $('loadBtn').disabled = value;
+    $('logout').disabled = value;
+
+    for (const c of cards) {
+
+        c.issue.disabled = value;
+
+        c.revoke.disabled =
+            value || !c.invite;
+
+    }
+
+}
+
+async function request(path, credential, data) {
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(
+        () => controller.abort(),
+        10000
+    );
+
+    try {
+
+        const r = await fetch(
+            API + path,
+            {
+                method: 'POST',
+
+                headers: {
+                    'Authorization':
+                        'Bearer ' + credential,
+
+                    'Content-Type':
+                        'application/json'
+                },
+
+                body: JSON.stringify(data),
+
+                cache: 'no-store',
+
+                signal: controller.signal
+            }
+        );
+
+        const result = await r.json();
+
+        if (!r.ok || !result.ok) {
+
+            throw new Error(
+                result.error || 'HTTP ' + r.status
+            );
+
+        }
+
+        return result;
+
+    } finally {
+
+        clearTimeout(timeout);
+
+    }
+
+}
+
+// 역할별 초대 링크 생성
+
+function buildLink(data) {
+
+    const page =
+        data.role === 'monitor'
+            ? 'monitor-v3.html'
+            : 'worker-v3.html';
+
+    const url = new URL(
+        page,
+        location.href
+    );
+
+    // 토큰 대신 일회용 초대 코드를 사용.
+    // URL fragment에 저장하여 일반 HTTP 요청에
+    // 초대 코드가 포함되지 않도록 처리.
+
+    url.hash = new URLSearchParams({
+        sid: data.sessionId,
+        code: data.inviteCode
+    }).toString();
+
+    return url.href;
+
+}
+
+function clearInvite(c) {
+
+    c.invite = null;
+    c.link.value = '';
+    c.share.disabled = true;
+    c.copy.disabled = true;
+    c.revoke.disabled = true;
+    c.expiry.textContent = '초대 링크 미발급';
+
+}
+
+// 작업자별 초대 관리 카드
+
+function createCard(role, worker) {
+
+    const name =
+        role === 'monitor'
+            ? '감시인'
+            : worker.name;
+
+    const card = element('article');
+
+    card.append(
+        element('h3', name)
+    );
+
+    card.append(
+        element(
+            'p',
+            role === 'monitor'
+                ? '전체 작업자 모니터링 권한'
+                : worker.role
+        )
+    );
+
+    const issue = element(
+        'button',
+        '초대 링크 생성'
+    );
+
+    const link = element('textarea');
+
+    link.readOnly = true;
+    link.placeholder = '생성된 초대 링크';
+    link.setAttribute('aria-label', name + ' 초대 링크');
+
+    const expiry = element(
+        'p',
+        '초대 링크 미발급'
+    );
+
+    const copy = element(
+        'button',
+        '초대 링크 복사',
+        'green'
+    );
+
+    const share = element(
+        'button',
+        '카카오톡 등으로 공유',
+        'kakao'
+    );
+
+    const revoke = element(
+        'button',
+        '미사용 초대 링크 폐기',
+        'red'
+    );
+
+    const c = {
+
+        issue,
+        link,
+        expiry,
+        copy,
+        share,
+        revoke,
+        invite: null
+
+    };
+
+    cards.push(c);
+
+    clearInvite(c);
+
+    issue.onclick = async () => {
+
+        if (busy) return;
+
+        lock(true);
+
+        try {
+
+            const payload = {role};
+
+            if (role === 'worker') {
+                payload.workerId = worker.id;
+            }
+
+            const data = await request(
+
+                '/v3/session/' +
+                encodeURIComponent(session) +
+                '/invite',
+
+                adminKey,
+
+                payload
+
+            );
+
+            if (
+                data.sessionId !== session ||
+                data.role !== role ||
+                typeof data.inviteCode !== 'string' ||
+                !/^[a-f0-9]{64}$/.test(data.inviteCode) ||
+                !Number.isFinite(data.expiresAt) ||
+                data.expiresAt <= Date.now() ||
+                (
+                    role === 'worker' &&
+                    data.workerId !== worker.id
+                )
+            ) {
+
+                throw new Error(
+                    '초대 정보 확인 실패'
+                );
+
+            }
+
+            c.invite = data;
+            link.value = buildLink(data);
+
+            copy.disabled = false;
+            share.disabled = false;
+
+            expiry.textContent =
+                '만료 시각: ' +
+                new Date(
+                    data.expiresAt
+                ).toLocaleTimeString('ko-KR');
+
+            message(
+                name + ' 초대 링크 생성 완료'
+            );
+
+        } catch (e) {
+
+            clearInvite(c);
+
+            message(
+                '초대 링크 발급 실패: ' +
+                e.message
+            );
+
+        } finally {
+
+            lock(false);
+
+        }
+
+    };
+
+    function validInvite() {
+
+        if (
+            !c.invite ||
+            Date.now() >= c.invite.expiresAt
+        ) {
+
+            clearInvite(c);
+
+            expiry.textContent =
+                '초대 링크 만료 — 다시 발급하세요.';
+
+            return false;
+
+        }
+
+        return true;
+
+    }
+
+    copy.onclick = async () => {
+
+        if (!validInvite()) return;
+
+        try {
+
+            await navigator.clipboard.writeText(
+                link.value
+            );
+
+            message(
+                name + ' 초대 링크 복사 완료'
+            );
+
+        } catch {
+
+            link.focus();
+            link.select();
+
+            message(
+                '링크를 직접 복사해 주세요.'
+            );
+
+        }
+
+    };
+
+    share.onclick = async () => {
+
+        if (!validInvite()) return;
+
+        if (navigator.share) {
+
+            try {
+
+                await navigator.share({
+
+                    title:
+                        'KORAIL SAFE PASS 시험 초대',
+
+                    text:
+                        name +
+                        ' 전용 접속 링크입니다.',
+
+                    url: link.value
+
+                });
+
+                message(
+                    '기기 공유 기능 실행 완료'
+                );
+
+            } catch (e) {
+
+                if (e.name !== 'AbortError') {
+
+                    message(
+                        '공유 실패 — 링크를 복사해 주세요.'
+                    );
+
+                }
+
+            }
+
+        } else {
+
+            copy.click();
+
+        }
+
+    };
+
+    revoke.onclick = async () => {
+
+        if (busy || !c.invite) return;
+
+        if (!confirm(
+            name + ' 초대 링크를 폐기합니까?'
+        )) return;
+
+        lock(true);
+
+        try {
+
+            await request(
+
+                '/v3/session/' +
+                encodeURIComponent(session) +
+                '/revoke',
+
+                adminKey,
+
+                {
+                    inviteId: c.invite.inviteId
+                }
+
+            );
+
+            clearInvite(c);
+
+            expiry.textContent =
+                '서버에서 초대 링크 폐기 완료';
+
+            message(
+                name + ' 초대 링크 폐기 완료'
+            );
+
+        } catch (e) {
+
+            message(
+                '폐기 확인 실패: ' + e.message
+            );
+
+        } finally {
+
+            lock(false);
+
+        }
+
+    };
+
+    card.append(
+        issue,
+        link,
+        expiry,
+        copy,
+        share,
+        revoke
+    );
+
+    return card;
+
+}
+
+// 작업자 명단 조회
+
+$('loadBtn').onclick = async () => {
+
+    if (busy) return;
+
+    const sid = $('sid').value.trim();
+
+    const mt =
+        $('monitorToken').value.trim();
+
+    const key =
+        $('adminKey').value;
+
+    if (
+        !/^[a-f0-9-]{36}$/i.test(sid) ||
+        !mt ||
+        !key
+    ) {
+
+        message(
+            '세션 ID, 감시인 토큰, 관리자 비밀번호를 확인하세요.'
+        );
+
+        return;
+
+    }
+
+    lock(true);
+
+    try {
+
+        const data = await request(
+
+            '/v3/session/' +
+            encodeURIComponent(sid),
+
+            mt,
+
+            {action: 'status'}
+
+        );
+
+        if (
+            data.role !== 'monitor' ||
+            data.sessionId !== sid ||
+            !Array.isArray(data.workers)
+        ) {
+
+            throw new Error(
+                '감시인 권한 확인 실패'
+            );
+
+        }
+
+        session = sid;
+        monitorToken = mt;
+        adminKey = key;
+
+        cards.length = 0;
+
+        $('targets').replaceChildren();
+
+        $('site').textContent = data.site;
+
+        $('count').textContent =
+            '감시인 1명 / 작업자 ' +
+            data.workers.length +
+            '명';
+
+        $('targets').append(
+            createCard('monitor', null)
+        );
+
+        for (const w of data.workers) {
+
+            $('targets').append(
+                createCard('worker', w)
+            );
+
+        }
+
+        $('login').hidden = true;
+        $('dashboard').hidden = false;
+
+        $('monitorToken').value = '';
+        $('adminKey').value = '';
+
+        message(
+            '개인별 초대 링크 발급 준비 완료'
+        );
+
+    } catch (e) {
+
+        session = '';
+        monitorToken = '';
+        adminKey = '';
+
+        message(
+            '작업 세션 조회 실패: ' +
+            e.message
+        );
+
+    } finally {
+
+        lock(false);
+
+    }
+
+};
+
+// 관리자 연결 종료
+
+$('logout').onclick = () => {
+
+    if (busy) return;
+
+    session = '';
+    monitorToken = '';
+    adminKey = '';
+
+    cards.length = 0;
+
+    $('targets').replaceChildren();
+
+    $('monitorToken').value = '';
+    $('adminKey').value = '';
+
+    $('dashboard').hidden = true;
+    $('login').hidden = false;
+
+    message(
+        '관리자 연결 종료. 기존 발급 링크는 자동 폐기되지 않습니다.'
+    );
+
+};
+
+// 초대 링크 만료 표시
+
+setInterval(() => {
+
+    for (const c of cards) {
+
+        if (!c.invite) continue;
+
+        const remain =
+            c.invite.expiresAt - Date.now();
+
+        if (remain <= 0) {
+
+            clearInvite(c);
+
+            c.expiry.textContent =
+                '초대 링크 만료 — 다시 발급하세요.';
+
+            continue;
+
+        }
+
+        const sec =
+            Math.ceil(remain / 1000);
+
+        const min =
+            Math.floor(sec / 60);
+
+        c.expiry.textContent =
+            '남은 유효시간: ' +
+            min + '분 ' +
+            sec % 60 + '초';
+
+    }
+
+}, 1000);
+
+</script>
+</body>
+</html>
