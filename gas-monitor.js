@@ -228,6 +228,33 @@
 
     document.body.appendChild(panel);
 
+// 긴급 위험 경고를 화면 최상단으로 이동
+
+const urgentWarning = $("gm-warning");
+
+document.body.prepend(urgentWarning);
+
+urgentWarning.style.cssText += `
+
+    position:sticky;
+
+    top:0;
+
+    z-index:9999;
+
+    margin:0 0 12px 0;
+
+    border-radius:0 0 12px 12px;
+
+    font-size:20px;
+
+    box-shadow:0 4px 12px #00000030;
+
+`;
+
+urgentWarning.hidden = true;
+
+
     // =====================================
     // 공통 기능
     // =====================================
