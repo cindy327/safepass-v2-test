@@ -511,56 +511,122 @@
 
             input.oninput = () => {
 
-                const raw = input.value;
+input.oninput = () => {
 
-                const value = Number(raw);
+    // 입력 도중에는 위험 상태를 확정하지 않음
 
-                const danger =
+    input.style.background = "white";
 
-                    raw !== "" &&
+};
 
-                    Number.isFinite(value) &&
+input.onchange = () => {
+
+    let draftDanger = false;
+
+    const warnings = [];
+
+    for (const p of selected) {
+
+        for (const g of gases) {
+
+            const el = $(
+                "gas-" + p + "-" + g.id
+            );
+
+            if (!el) continue;
+
+            const raw = el.value.trim();
+
+            const n = Number(raw);
+
+            const danger =
+
+                raw !== "" &&
+
+                Number.isFinite(n) &&
+
+                (
+
+                    n >= g.max ||
 
                     (
 
-                        value >= gas.max ||
+                        g.min !== undefined &&
 
-                        (
+                        n < g.min
 
-                            gas.min !== undefined &&
+                    )
 
-                            value < gas.min
+                );
 
-                        )
+            el.style.background =
 
-                    );
+                danger
+                    ? "#fee2e2"
+                    : "white";
 
-                input.style.background =
-                    danger ? "#fee2e2" : "white";
+            if (danger) {
 
-                if (danger) {
+                draftDanger = true;
 
-                    localDanger = true;
+                warnings.push(
 
-                    message(
+                    p + "번 지점 " +
 
-                        "기준 이탈 측정값 감지\n" +
+                    g.name + ": " +
 
-                        gas.name + ": " +
+                    raw + " " + g.unit
 
-                        raw + gas.unit +
+                );
 
-                        "\n즉시 작업을 중지하고 대피하세요." +
+            }
 
-                        "\n감시인에게 직접 알리세요.",
+        }
 
-                        true
+    }
 
-                    );
+    if (draftDanger) {
 
-                }
+        message(
 
-            };
+            "입력된 측정값 기준 이탈\n" +
+
+            warnings.join("\n") +
+
+            "\n즉시 작업을 중지하고 대피하세요." +
+
+            "\n감시인에게 직접 알리세요.",
+
+            true
+
+        );
+
+    } else if (localDanger) {
+
+        message(
+
+            "기존 위험 또는 작업중지 상태 유지\n" +
+
+            "임의로 작업을 재개하지 마세요.",
+
+            true
+
+        );
+
+    } else {
+
+        message(
+
+            "측정값 입력 중\n" +
+
+            "모든 측정값을 확인한 후 전송하세요."
+
+        );
+
+    }
+
+};
+
 
             row.append(
                 label,
@@ -737,7 +803,36 @@
                 "normal"
         ) {
 
-            if (!localDanger &&
+           if (!localDanger &&
+
+    !points.some(p =>
+
+        gases.some(g => {
+
+            const n = p.values[g.id];
+
+            return n !== null &&
+
+                Number.isFinite(n) &&
+
+                (
+
+                    n >= g.max ||
+
+                    (
+
+                        g.min !== undefined &&
+
+                        n < g.min
+
+                    )
+
+                );
+
+        })
+
+    ) &&
+
 
                 payload.equipment.operationStatus
                     !== "abnormal" &&
@@ -1351,7 +1446,7 @@
 
                 input.dispatchEvent(
 
-                    new Event("input", {
+                    new Event("change", {
 
                         bubbles: true
 
