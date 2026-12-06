@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<meta name="referrer" content="no-referrer">
+
+<title>KORAIL SAFE PASS 2.0 전자결재</title>
+
+<style>
+
+* {
+    box-sizing:border-box;
+}
+
+body {
+    margin:0;
+    background:#edf2f7;
+    color:#17365d;
+    font-family:system-ui,sans-serif;
+    font-size:18px;
+}
+
+header {
+    background:#17365d;
+    color:white;
+    padding:22px 16px;
+}
+
+header h1 {
+    font-size:25px;
+    margin:0 0 8px;
+}
+
+main {
+    max-width:850px;
+    margin:auto;
+    padding:12px;
+}
+
+section {
+    background:white;
+    border-radius:14px;
+    padding:18px;
+    margin:12px 0;
+}
+
+[hidden] {
+    display:none !important;
+}
+
+h2 {
+    font-size:22px;
+    margin:0 0 14px;
+}
+
+h3 {
+    font-size:19px;
+}
+
+p {
+    line-height:1.7;
+    overflow-wrap:anywhere;
+}
+
+button {
+    width:100%;
+    min-height:56px;
+    border:0;
+    border-radius:10px;
+    background:#1754a1;
+    color:white;
+    font-size:18px;
+    font-weight:bold;
+    margin:7px 0;
+    padding:12px;
+}
+
+button:disabled {
+    opacity:.45;
+}
+
+.green {
+    background:#18764c;
+}
+
+.red {
+    background:#b91c1c;
+}
+
+.gray {
+    background:#64748b;
+}
+
+.info {
+    padding:12px;
+    background:#f1f5f9;
+    border-radius:8px;
+    margin:8px 0;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+}
+
+.warning {
+    background:#fee2e2;
+    color:#b91c1c;
+}
+
+textarea {
+    width:100%;
+    min-height:110px;
+    font-size:18px;
+    border:1px solid #94a3b8;
+    border-radius:8px;
+    padding:12px;
+}
+
+canvas {
+    display:block;
+    width:100%;
+    height:260px;
+    min-height:260px;
+    background:white;
+    border:2px solid #64748b;
+    border-radius:10px;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+}
+
+label {
+    display:flex;
+    gap:12px;
+    align-items:flex-start;
+    line-height:1.7;
+    margin:16px 0;
+}
+
+input[type="checkbox"] {
+    width:26px;
+    height:26px;
+    flex-shrink:0;
+}
+
+#message {
+    padding:14px;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+    font-weight:bold;
+}
+
+details {
+    margin:14px 0;
+    border:1px solid #cbd5e1;
+    border-radius:9px;
+    padding:12px;
+}
+
+summary {
+    font-weight:bold;
+    cursor:pointer;
+    padding:8px 0;
+}
+
+.small {
+    font-size:14px;
+    color:#64748b;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+    <h1>KORAIL SAFE PASS 2.0</h1>
+
+    밀폐공간작업 출입허가 전자결재
+
+</header>
+
+<main>
+
+    <section id="login">
+
+        <h2>개인별 결재 요청</h2>
+
+        <p>
+            전달받은 결재 요청 링크를 통해
+            접속 권한을 확인합니다.
+        </p>
+
+        <button id="connect">
+            결재 요청 확인
+        </button>
+
+    </section>
+
+    <section id="actor-panel" hidden>
+
+        <h2>① 결재 대상자</h2>
+
+        <div id="actor-info" class="info"></div>
+
+    </section>
+
+    <section id="permit-panel" hidden>
+
+        <h2>② 작업허가서 확인</h2>
+
+        <div id="permit-info" class="info"></div>
+
+        <details open>
+
+            <summary>안전보건조치 확인</summary>
+
+            <div id="checklist"></div>
+
+        </details>
+
+        <details open>
+
+            <summary>최근 가스농도 측정기록</summary>
+
+            <div id="gas-info"></div>
+
+        </details>
+
+        <details>
+
+            <summary>결재 진행현황</summary>
+
+            <div id="workflow"></div>
+
+        </details>
+
+        <h3>서버 사전검증 결과</h3>
+
+        <div id="validation" class="info"></div>
+
+        <button id="refresh" class="gray">
+            최신 안전정보 다시 확인
+        </button>
+
+    </section>
+
+    <section id="signature-panel" hidden>
+
+        <h2>③ 전자서명</h2>
+
+        <p>
+            아래 서명칸에 손가락 또는
+            마우스로 서명하세요.
+        </p>
+
+        <canvas id="signature"
+                width="600"
+                height="300"
+                aria-label="전자서명 입력 영역">
+        </canvas>
+
+        <button id="clear" class="gray">
+            서명 다시 쓰기
+        </button>
+
+        <label>
+
+            <input type="checkbox" id="consent">
+
+            작업허가서 내용과 담당 역할에
+            해당하는 안전조치 사항을 직접
+            확인하였습니다.
+
+        </label>
+
+        <button id="approve"
+                class="green"
+                disabled>
+
+            전자서명 및 결재 완료
+
+        </button>
+
+        <details>
+
+            <summary>반려 및 보완 요청</summary>
+
+            <textarea id="reason"
+                      maxlength="500"
+                      placeholder="반려 사유를 입력하세요.">
+            </textarea>
+
+            <button id="reject" class="red">
+                결재 반려
+            </button>
+
+        </details>
+
+    </section>
+
+    <section id="complete-panel" hidden>
+
+        <h2 id="complete-title"></h2>
+
+        <p id="complete-text"></p>
+
+    </section>
+
+    <div id="message"
+         role="status"
+         aria-live="polite">
+        결재 요청 확인 대기 중
+    </div>
+
+    <p class="small">
+
+        시험용 시스템입니다.
+        전자서명 완료만으로 밀폐공간
+        출입 또는 작업이 허가되지 않습니다.
+
+    </p>
+
+</main>
+
+<script>
+
+"use strict";
+
+const API =
+    "https://safepass-monitor.myeongeunyang495.workers.dev";
+
+const $ = id =>
+    document.getElementById(id);
+
+const ROLES = {
+
+    applicant:"신청자",
+
+    supervisor:"작업관리감독자",
+
+    monitor:"감시인",
+
+    cooperation:"관련부서 협조",
+
+    work_department:"작업부서 최종허가자",
+
+    management_department:
+        "작업관리부서 최종허가자"
+
+};
+
+const params = new URLSearchParams(
+    location.hash.slice(1)
+);
+
+let sid = params.get("sid") || "";
+
+let inviteCode = params.get("code") || "";
+
+// URL에서 인증정보 제거
+
+history.replaceState(
+    null,
+    "",
+    location.pathname
+);
+
+let accessToken = "";
+
+let expiresAt = 0;
+
+let permitRevision = null;
+
+let permitId = null;
+
+let actor = null;
+
+let safe = false;
+
+let busy = false;
+
+let finished = false;
+
+let drawing = false;
+
+let activePointer = null;
+
+let hasInk = false;
+
+const canvas = $("signature");
+
+const ctx = canvas.getContext("2d");
+
+function message(text,error=false) {
+
+    $("message").textContent = text;
+
+    $("message").style.color =
+        error ? "#b91c1c" : "#17365d";
+
+}
+
+function formatTime(value) {
+
+    if (!Number.isFinite(value)) return "-";
+
+    return new Date(value).toLocaleString(
+
+        "ko-KR",
+
+        {
+            timeZone:"Asia/Seoul"
+        }
+
+    );
+
+}
+
+function block(text, warning=false) {
+
+    const el = document.createElement("div");
+
+    el.className = warning
+        ? "info warning"
+        : "info";
+
+    el.textContent = text;
+
+    return el;
+
+}
+
+function validSession() {
+
+    return /^[a-f0-9-]{36}$/i.test(sid);
+
+}
+
+function validCode() {
+
+    return /^[a-f0-9]{64}$/.test(inviteCode);
+
+}
+
+function updateButtons() {
+
+    const validAccess = Boolean(
+
+        accessToken &&
+
+        Date.now() < expiresAt &&
+
+        !finished
+
+    );
+
+    $("connect").disabled =
+
+        busy || !validSession() || !validCode();
+
+    $("approve").disabled =
+
+        busy ||
+
+        !validAccess ||
+
+        !safe ||
+
+        !hasInk ||
+
+        !$("consent").checked;
+
+    $("reject").disabled =
+
+        busy || !validAccess;
+
+    $("refresh").disabled =
+
+        busy || !validAccess;
+
+    $("clear").disabled = busy || finished;
+
+    $("consent").disabled = busy || finished;
+
+    $("reason").disabled = busy || finished;
+
+}
+
+function lock(value) {
+
+    busy = value;
+
+    updateButtons();
+
+}
+
+// =====================================
+// 서버 통신
+// =====================================
+
+async function request(body, authenticated=true) {
+
+    if (!validSession()) {
+
+        throw new Error("잘못된 결재 링크입니다.");
+
+    }
+
+    const headers = {
+
+        "Content-Type":"application/json"
+
+    };
+
+    if (authenticated) {
+
+        if (
+
+            !accessToken ||
+
+            Date.now() >= expiresAt
+
+        ) {
+
+            throw new Error(
+                "결재 인증시간이 만료되었습니다."
+            );
+
+        }
+
+        headers.Authorization =
+            "Bearer " + accessToken;
+
+    }
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(
+        () => controller.abort(),
+        20000
+    );
+
+    try {
+
+        const response = await fetch(
+
+            API + "/v3/approval/" +
+                encodeURIComponent(sid),
+
+            {
+
+                method:"POST",
+
+                headers,
+
+                body:JSON.stringify(body),
+
+                cache:"no-store",
+
+                signal:controller.signal
+
+            }
+
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+
+            const error = new Error(
+
+                data.error ||
+                "HTTP " + response.status
+
+            );
+
+            error.data = data;
+
+            throw error;
+
+        }
+
+        return data;
+
+    } finally {
+
+        clearTimeout(timeout);
+
+    }
+
+}
+
+// =====================================
+// 서버 안전성 검증 결과
+// =====================================
+
+function renderValidation(validation) {
+
+    safe = validation?.ok === true;
+
+    const el = $("validation");
+
+    const issues = Array.isArray(
+        validation?.issues
+    )
+        ? validation.issues : [];
+
+    el.className = safe
+        ? "info"
+        : "info warning";
+
+    el.textContent = safe
+
+        ? "서버 기록 사전검증 통과\n" +
+          "실제 안전조치는 담당자가 확인해야 합니다."
+
+        : "결재 전 재확인 필요\n" +
+
+          (issues.length
+
+            ? issues.join("\n")
+
+            : "안전성 확인 결과가 없습니다.");
+
+    updateButtons();
+
+}
+
+// =====================================
+// 결재 대상 허가서 표시
+// =====================================
+
+function renderPermit(data) {
+
+    const p = data.permit;
+
+    if (!p || !data.actor) {
+
+        throw new Error(
+            "결재 대상 허가서 확인 불가"
+        );
+
+    }
+
+    if (
+
+        permitId !== null &&
+
+        (
+
+            permitId !== p.id ||
+
+            permitRevision !== p.revision
+
+        )
+
+    ) {
+
+        safe = false;
+
+        clearSignature();
+
+        throw new Error(
+            "허가서가 변경되었습니다. " +
+            "새로운 결재 요청이 필요합니다."
+        );
+
+    }
+
+    actor = data.actor;
+
+    permitId = p.id;
+
+    permitRevision = p.revision;
+
+    $("actor-info").textContent =
+
+        "결재 역할: " +
+            (ROLES[actor.role] || actor.role) +
+
+        "\n소속: " + actor.department +
+
+        "\n직책: " + actor.position +
+
+        "\n성명: " + actor.name +
+
+        "\n인증 만료: " + formatTime(expiresAt);
+
+    const ventilation =
+        p.ventilation || {};
+
+    $("permit-info").textContent =
+
+        "작업소속: " + (p.departmentName || "-") +
+
+        "\n신청자: " +
+            (p.applicant?.name || "-") +
+
+        "\n작업장소: " +
+            (p.work?.site || "-") +
+
+        "\n작업내용: " +
+            (p.work?.description || "-") +
+
+        "\n작업시작: " +
+            formatTime(p.work?.startAt) +
+
+        "\n작업종료: " +
+            formatTime(p.work?.endAt) +
+
+        "\n연락방법: " +
+            (p.work?.communicationMethod || "-") +
+
+        "\n환기 실시시간: " +
+            (ventilation.durationMinutes ?? "-") +
+
+        "분\n환기 특이사항: " +
+            (ventilation.notes || "-") +
+
+        "\n특별조치: " +
+            (p.specialMeasures || "-") +
+
+        "\n허가서 버전: " + p.revision;
+
+    // 안전보건조치
+
+    const checks = $("checklist");
+
+    checks.replaceChildren();
+
+    for (const item of p.checklist || []) {
+
+        const done =
+
+            item.required === true &&
+
+            item.confirmed === true;
+
+        const excluded =
+
+            item.required === false &&
+
+            !item.mandatory &&
+
+            Boolean(item.notApplicableReason);
+
+        const status = done
+
+            ? "확인 완료"
+
+            : excluded
+
+                ? "해당 없음: " +
+                    item.notApplicableReason
+
+                : "미확인";
+
+        checks.appendChild(
+
+            block(
+
+                item.text + "\n" + status,
+
+                !done && !excluded
+
+            )
+
+        );
+
+    }
+
+    // 가스농도 측정기록
+
+    const gasBox = $("gas-info");
+
+    gasBox.replaceChildren();
+
+    const gas = data.latestGas;
+
+    if (!gas) {
+
+        gasBox.appendChild(
+
+            block("측정기록 없음",true)
+
+        );
+
+    } else {
+
+        gasBox.appendChild(
+
+            block(
+
+                "측정장소: " +
+                    (gas.measurementSite || "-") +
+
+                "\n측정시각: " +
+                    formatTime(gas.recordedAt) +
+
+                "\n측정구분: " +
+                    (gas.measurementTypeLabel ||
+                     gas.measurementType || "-") +
+
+                "\n기록 평가: " +
+                    (gas.evaluationLabel ||
+                     gas.status || "-"),
+
+                gas.dangerous === true ||
+                gas.complete !== true
+
+            )
+
+        );
+
+        for (const point of gas.points || []) {
+
+            const lines = [
+
+                "측정지점 " + point.point
+
+            ];
+
+            for (const result of Object.values(
+                point.results || {}
+            )) {
+
+                lines.push(
+
+                    (result.name || "-") + ": " +
+
+                    (result.value ?? "미입력") +
+
+                    " " + (result.unit || "")
+
+                );
+
+            }
+
+            gasBox.appendChild(
+
+                block(
+
+                    lines.join("\n"),
+
+                    point.dangerous === true ||
+                    point.complete !== true
+
+                )
+
+            );
+
+        }
+
+    }
+
+    // 이전 결재 진행현황
+
+    const workflow = $("workflow");
+
+    workflow.replaceChildren();
+
+    for (const step of data.approval?.steps || []) {
+
+        const status = step.status === "approved"
+
+            ? "결재 완료"
+
+            : step.status === "rejected"
+
+                ? "반려"
+
+                : "결재 대기";
+
+        workflow.appendChild(
+
+            block(
+
+                step.title + " · " + status +
+
+                (step.name
+                    ? "\n" + step.name
+                    : "") +
+
+                (step.approvedAt
+
+                    ? "\n" + formatTime(step.approvedAt)
+
+                    : "")
+
+            )
+
+        );
+
+    }
+
+    renderValidation(data.validation);
+
+    $("actor-panel").hidden = false;
+
+    $("permit-panel").hidden = false;
+
+    $("signature-panel").hidden = false;
+
+    $("login").hidden = true;
+
+}
+
+// =====================================
+// 결재 초대 코드 인증
+// =====================================
+
+$("connect").onclick = async () => {
+
+    if (busy || finished) return;
+
+    lock(true);
+
+    try {
+
+        message("결재 요청 확인 중...");
+
+        if (!accessToken) {
+
+            const data = await request({
+
+                action:"approval_redeem",
+
+                code:inviteCode
+
+            }, false);
+
+            accessToken = data.accessToken;
+
+            expiresAt = data.expiresAt;
+
+            inviteCode = "";
+
+        }
+
+        const data = await request({
+
+            action:"approval_view"
+
+        });
+
+        renderPermit(data);
+
+        message("허가서 내용을 확인해 주세요.");
+
+    } catch (error) {
+
+        message(
+
+            error.message +
+
+            "\n필요한 경우 새 결재 링크를 요청하세요.",
+
+            true
+
+        );
+
+        if (accessToken) {
+
+            $("connect").textContent =
+                "허가서 다시 불러오기";
+
+        }
+
+    } finally {
+
+        lock(false);
+
+        if (
+
+            accessToken &&
+
+            $("login").hidden === false &&
+
+            Date.now() < expiresAt
+
+        ) {
+
+            $("connect").disabled = false;
+
+        }
+
+    }
+
+};
+
+// =====================================
+// 스마트폰 전자서명
+// =====================================
+
+function point(event) {
+
+    const rect = canvas.getBoundingClientRect();
+
+    return {
+
+        x:(event.clientX - rect.left) *
+            canvas.width / rect.width,
+
+        y:(event.clientY - rect.top) *
+            canvas.height / rect.height
+
+    };
+
+}
+
+function configurePen() {
+
+    ctx.strokeStyle = "#17365d";
+
+    ctx.lineWidth = 4;
+
+    ctx.lineCap = "round";
+
+    ctx.lineJoin = "round";
+
+}
+
+canvas.addEventListener("pointerdown",event => {
+
+    if (
+
+        busy ||
+
+        finished ||
+
+        drawing
+
+    ) return;
+
+    event.preventDefault();
+
+    drawing = true;
+
+    activePointer = event.pointerId;
+
+    canvas.setPointerCapture(
+        event.pointerId
+    );
+
+    configurePen();
+
+    const p = point(event);
+
+    ctx.beginPath();
+
+    ctx.moveTo(p.x,p.y);
+
+});
+
+canvas.addEventListener("pointermove",event => {
+
+    if (
+
+        !drawing ||
+
+        busy ||
+
+        event.pointerId !== activePointer
+
+    ) return;
+
+    event.preventDefault();
+
+    const p = point(event);
+
+    ctx.lineTo(p.x,p.y);
+
+    ctx.stroke();
+
+    hasInk = true;
+
+    updateButtons();
+
+});
+
+function endStroke(event) {
+
+    if (event.pointerId !== activePointer) return;
+
+    drawing = false;
+
+    activePointer = null;
+
+    ctx.closePath();
+
+}
+
+canvas.addEventListener(
+    "pointerup",endStroke
+);
+
+canvas.addEventListener(
+    "pointercancel",endStroke
+);
+
+canvas.addEventListener(
+    "lostpointercapture",endStroke
+);
+
+function clearSignature() {
+
+    ctx.clearRect(
+
+        0,0,
+
+        canvas.width,
+
+        canvas.height
+
+    );
+
+    hasInk = false;
+
+    drawing = false;
+
+    activePointer = null;
+
+    $("consent").checked = false;
+
+    updateButtons();
+
+}
+
+$("clear").onclick = clearSignature;
+
+$("consent").onchange = updateButtons;
+
+// =====================================
+// 최신 서버 안전정보 재조회
+// =====================================
+
+$("refresh").onclick = async () => {
+
+    if (busy || finished) return;
+
+    lock(true);
+
+    safe = false;
+
+    clearSignature();
+
+    try {
+
+        const data = await request({
+
+            action:"approval_view"
+
+        });
+
+        renderPermit(data);
+
+        message("최신 서버 정보 조회 완료");
+
+    } catch (error) {
+
+        safe = false;
+
+        message(error.message,true);
+
+    } finally {
+
+        lock(false);
+
+    }
+
+};
+
+// =====================================
+// 결재 처리
+// =====================================
+
+function complete(title,text) {
+
+    finished = true;
+
+    safe = false;
+
+    accessToken = "";
+
+    inviteCode = "";
+
+    clearSignature();
+
+    $("login").hidden = true;
+
+    $("signature-panel").hidden = true;
+
+    $("actor-panel").hidden = true;
+
+    $("permit-panel").hidden = true;
+
+    $("complete-title").textContent = title;
+
+    $("complete-text").textContent = text;
+
+    $("complete-panel").hidden = false;
+
+    message(title);
+
+}
+
+$("approve").onclick = async () => {
+
+    if (
+
+        busy ||
+
+        finished ||
+
+        !safe ||
+
+        !hasInk ||
+
+        drawing ||
+
+        !$("consent").checked
+
+    ) return;
+
+    if (!confirm(
+
+        "허가서 내용 및 담당 안전조치를 " +
+
+        "직접 확인했습니까?\n\n" +
+
+        "전자서명 및 결재를 제출하시겠습니까?"
+
+    )) return;
+
+    const signature =
+        canvas.toDataURL("image/png");
+
+    if (signature.length > 120000) {
+
+        message(
+
+            "서명 데이터가 너무 큽니다. " +
+
+            "서명을 다시 작성해 주세요.",
+
+            true
+
+        );
+
+        return;
+
+    }
+
+    lock(true);
+
+    try {
+
+        message("서버 결재 제출 중...");
+
+        const data = await request({
+
+            action:"approval_sign",
+
+            permitRevision,
+
+            signature
+
+        });
+
+        complete(
+
+            "전자서명 및 결재 완료",
+
+            data.completed
+
+                ? "모든 서명 절차가 완료되었습니다. " +
+                  "별도의 최종 허가 발급 및 " +
+                  "작업 전 확인 절차가 필요합니다."
+
+                : "해당 결재가 저장되었습니다. " +
+                  "다음 결재자가 진행할 수 있습니다."
+
+        );
+
+    } catch (error) {
+
+        safe = false;
+
+        clearSignature();
+
+        if (error.data?.validation) {
+
+            renderValidation(
+                error.data.validation
+            );
+
+        }
+
+        safe = false;
+
+        message(
+
+            "결재 완료 여부를 확인하지 못했습니다.\n" +
+
+            error.message +
+
+            "\n관리자에게 서버 결재 상태 확인을 " +
+
+            "요청하세요.",
+
+            true
+
+        );
+
+    } finally {
+
+        lock(false);
+
+    }
+
+};
+
+// =====================================
+// 결재 반려
+// =====================================
+
+$("reject").onclick = async () => {
+
+    if (busy || finished) return;
+
+    const reason = $("reason").value.trim();
+
+    if (!reason) {
+
+        message("반려 사유를 입력하세요.",true);
+
+        return;
+
+    }
+
+    if (!confirm("결재를 반려하시겠습니까?")) return;
+
+    lock(true);
+
+    try {
+
+        await request({
+
+            action:"approval_reject",
+
+            reason
+
+        });
+
+        complete(
+
+            "결재 반려 완료",
+
+            "보완 요청사항이 서버에 저장되었습니다."
+
+        );
+
+    } catch (error) {
+
+        safe = false;
+
+        message(
+
+            "반려 결과 미확인\n" + error.message,
+
+            true
+
+        );
+
+    } finally {
+
+        lock(false);
+
+    }
+
+};
+
+// =====================================
+// 인증 만료 및 초기화
+// =====================================
+
+setInterval(() => {
+
+    if (
+
+        accessToken &&
+
+        Date.now() >= expiresAt &&
+
+        !finished
+
+    ) {
+
+        safe = false;
+
+        accessToken = "";
+
+        clearSignature();
+
+        message(
+
+            "결재 인증시간이 만료되었습니다. " +
+
+            "새 결재 링크를 요청하세요.",
+
+            true
+
+        );
+
+    }
+
+    updateButtons();
+
+},1000);
+
+if (!validSession() || !validCode()) {
+
+    message(
+
+        "유효한 결재 요청 링크가 아닙니다.",
+
+        true
+
+    );
+
+}
+
+updateButtons();
+
+</script>
+
+</body>
+
+</html>
