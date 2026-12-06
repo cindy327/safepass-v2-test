@@ -969,6 +969,426 @@
     };
 
     // 기존 작업자 로그인 상태 확인
+        // =====================================
+    // 최초 측정정보 자동 불러오기
+    // =====================================
+
+    let gasSessionId = "";
+
+    const infoFields = {
+
+        "gas-site": "measurementSite",
+
+        "gas-equipment": "equipmentId",
+
+        "gas-model": "model",
+
+        "gas-calibration": "calibrationDate"
+
+    };
+
+    const infoStatus =
+        document.createElement("p");
+
+    infoStatus.style.cssText =
+        "color:#1754a1;" +
+        "font-weight:bold;" +
+        "line-height:1.6;";
+
+    $("gas-site").after(infoStatus);
+
+    async function loadInitialGasInfo() {
+
+        const auth = credentials();
+
+        if (!auth.sid || !auth.tok) return;
+
+        // 다른 작업 세션으로 변경된 경우 초기화
+
+        if (gasSessionId !== auth.sid) {
+
+            gasSessionId = auth.sid;
+
+            for (
+                const id of Object.keys(infoFields)
+            ) {
+                $(id).value = "";
+            }
+
+            $("gas-type").value = "";
+
+            selected.clear();
+
+            $("gas-values").replaceChildren();
+
+            for (let i = 1; i <= 9; i++) {
+
+                const btn = $("gas-point-" + i);
+
+                btn.classList.remove("active");
+
+                btn.setAttribute(
+                    "aria-pressed", "false"
+                );
+
+            }
+
+            $("gas-point-count").textContent =
+                "선택한 지점: 0개";
+
+            localDanger = false;
+
+        }
+
+        // 장비 정상작동 여부는 매회 확인
+
+        $("gas-operation").value = "unchecked";
+
+        infoStatus.textContent =
+            "최초 측정정보 불러오는 중...";
+
+        const controller =
+            new AbortController();
+
+        const timeout = setTimeout(
+            () => controller.abort(), 10000
+        );
+
+        try {
+
+            const response = await fetch(
+
+                API + "/v3/session/" +
+                encodeURIComponent(auth.sid),
+
+                {
+
+                    method: "POST",
+
+                    headers: {
+
+                        "Authorization":
+                            "Bearer " + auth.tok,
+
+                        "Content-Type":
+                            "application/json"
+
+                    },
+
+                    body: JSON.stringify({
+
+                        action: "gas_status"
+
+                    }),
+
+                    cache: "no-store",
+
+                    signal: controller.signal
+
+                }
+
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.ok) {
+
+                throw new Error(
+                    "측정정보 조회 실패"
+                );
+
+            }
+
+            // 다른 세션으로 변경된 응답은 무시
+
+            const current = credentials();
+
+            if (
+                current.sid !== auth.sid ||
+                current.tok !== auth.tok
+            ) return;
+
+            const records = Array.isArray(
+                data.gasRecords
+            )
+                ? data.gasRecords
+                : [];
+
+            // 작업허가 전 최초 측정기록 우선
+
+            const ordered = [...records].sort(
+
+                (a,b) =>
+                    a.recordedAt - b.recordedAt
+
+            );
+
+            const initial = ordered.find(
+
+                r => r.measurementType ===
+                    "before_permit"
+
+            ) || ordered[0];
+
+            if (!initial) {
+
+                infoStatus.textContent =
+                    "최초 측정기록이 없습니다. " +
+                    "장비정보를 직접 입력하세요.";
+
+                return;
+
+            }
+
+            const values = {
+
+                "gas-site":
+                    initial.measurementSite || "",
+
+                "gas-equipment":
+                    initial.equipment?.equipmentId || "",
+
+                "gas-model":
+                    initial.equipment?.model || "",
+
+                "gas-calibration":
+                    initial.equipment?.calibrationDate || ""
+
+            };
+
+            let filled = 0;
+
+            for (
+                const [id, value]
+                of Object.entries(values)
+            ) {
+
+                // 사용자가 수정한 정보는 덮어쓰지 않음
+
+                if (!$(id).value && value) {
+
+                    $(id).value = value;
+
+                    filled++;
+
+                }
+
+            }
+
+            infoStatus.textContent =
+
+                filled > 0
+
+                    ? "✓ 최초 측정정보 자동 불러오기 완료"
+
+                    : "기존 입력정보 유지 중";
+
+            if (
+                data.stopRequestedAt ||
+                data.gasAlert
+            ) {
+
+                localDanger = true;
+
+                message(
+
+                    "기존 위험 또는 작업중지 상태가 " +
+                    "유지되고 있습니다.",
+
+                    true
+
+                );
+
+            }
+
+        } catch (error) {
+
+            if (
+                credentials().sid !== auth.sid
+            ) return;
+
+            infoStatus.textContent =
+                "자동 불러오기 실패. " +
+                "서버 연결 및 장비정보를 확인하세요.";
+
+        } finally {
+
+            clearTimeout(timeout);
+
+        }
+
+    }
+
+    openButton.addEventListener(
+
+        "click",
+
+        () => {
+
+            if (!panel.hidden) {
+
+                loadInitialGasInfo();
+
+            }
+
+        }
+
+    );
+
+    // =====================================
+    // 첫 번째 지점 측정값 전체 적용
+    // =====================================
+
+    const applyAll =
+        document.createElement("button");
+
+    applyAll.id = "gas-apply-all";
+
+    applyAll.className = "gas-blue gas-wide";
+
+    applyAll.textContent =
+        "첫 번째 지점 수치 전체 적용";
+
+    $("gas-send").before(applyAll);
+
+    applyAll.onclick = () => {
+
+        if (busy) return;
+
+        if (selected.size < 2) {
+
+            message(
+                "측정 지점을 2개 이상 선택하세요."
+            );
+
+            return;
+
+        }
+
+        // 처음 선택한 지점을 기준으로 복사
+
+        const points = [...selected];
+
+        const first = points[0];
+
+        const values = {};
+
+        for (const gas of gases) {
+
+            const input = $(
+
+                "gas-" + first + "-" + gas.id
+
+            );
+
+            const raw = input.value;
+
+            const n = Number(raw);
+
+            if (
+
+                raw === "" ||
+
+                !Number.isFinite(n) ||
+
+                n < 0 ||
+
+                (gas.unit === "%" && n > 100)
+
+            ) {
+
+                message(
+
+                    first + "번 지점의 " +
+
+                    gas.name +
+
+                    " 측정값을 확인하세요."
+
+                );
+
+                return;
+
+            }
+
+            values[gas.id] = raw;
+
+        }
+
+        const targets = points.slice(1);
+
+        const confirmed = confirm(
+
+            "기준 지점: " + first + "번\n" +
+
+            "적용 지점: " +
+
+            targets.join(", ") + "번\n\n" +
+
+            "각 지점을 실제 측정했으며 " +
+
+            "측정값이 동일합니까?\n\n" +
+
+            "확인하면 기존 입력값을 덮어씁니다."
+
+        );
+
+        if (!confirmed) return;
+
+        for (const point of targets) {
+
+            for (const gas of gases) {
+
+                const input = $(
+
+                    "gas-" + point + "-" + gas.id
+
+                );
+
+                input.value = values[gas.id];
+
+                // 기존 위험 판정 기능도 실행
+
+                input.dispatchEvent(
+
+                    new Event("input", {
+
+                        bubbles: true
+
+                    })
+
+                );
+
+            }
+
+        }
+
+        message(
+
+            first + "번 지점의 수치를 " +
+
+            targets.join(", ") +
+
+            "번 지점에 적용했습니다.\n" +
+
+            (
+
+                localDanger
+
+                    ? "위험 감지 이력이 있습니다. " +
+                      "즉시 작업을 중지하고 대피하세요."
+
+                    : "각 지점의 실제 측정값과 " +
+                      "일치하는지 확인하세요."
+
+            ),
+
+            localDanger
+
+        );
+
+    };
+
 
     setInterval(() => {
 
