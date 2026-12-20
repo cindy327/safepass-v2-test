@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://safepass-monitor.myeongeunyang495.workers.dev; base-uri 'none'; form-action 'none';">
+<title>SAFE PASS 2.0 · 관리자 시험 작업이력</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#17365d;background:#eef2f6;line-height:1.55}
+*{box-sizing:border-box}body{margin:0}header{background:#17365d;color:white;padding:22px max(18px,calc((100vw - 1050px)/2))}
+header h1{font-size:clamp(20px,4vw,29px);margin:0}header p{margin:4px 0 0;color:#d9e6f5;font-size:14px}
+main{max-width:1090px;margin:0 auto;padding:18px 14px 40px}.panel{background:white;border:1px solid #dbe3ed;border-radius:13px;padding:18px;margin-bottom:14px}
+h2{font-size:20px;margin:0 0 12px}h3{font-size:17px;margin:20px 0 8px}
+p{margin:8px 0}small,.muted{font-size:13px;color:#52657a}
+.warning{background:#fff6e8;color:#824614;border:1px solid #f0d4a4;padding:12px;border-radius:10px;margin:0 0 14px;font-size:14px}
+label{display:block;font-weight:650;font-size:14px;margin:0 0 6px}
+input,select,button{font:inherit;min-height:48px;border-radius:8px}
+input,select{width:100%;min-width:0;border:1px solid #a5b4c5;padding:10px;background:white;color:#17365d}
+button{border:0;padding:10px 15px;background:#1754a1;color:white;font-weight:700;cursor:pointer}
+button.secondary{background:#e6edf5;color:#17365d;border:1px solid #c6d3e2}
+button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #54a4e8;outline-offset:2px}
+[hidden]{display:none!important}.filter{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1;min-width:100px}
+.row{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.record{border:1px solid #dbe3ed;border-radius:10px;padding:14px;margin:10px 0}.record strong{font-size:16px}
+.pill{display:inline-block;border-radius:6px;padding:3px 8px;background:#eef2f6;color:#324e65;font-size:13px;font-weight:650}
+.pill.stop{background:#fee2e2;color:#a01919}.status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.status.error{color:#ad2020}
+.tablewrap{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:13px;min-width:430px}
+th,td{border-bottom:1px solid #dbe3ed;padding:8px;text-align:left;white-space:normal;overflow-wrap:anywhere}th{background:#edf3f9}
+@media(max-width:600px){main{padding:12px 10px 30px}.panel{padding:14px}.filter{grid-template-columns:1fr 1fr}.filter>div:last-child{grid-column:1/-1}.record button{width:100%}}
+</style>
+</head>
+<body>
+<header><h1>SAFE PASS 2.0</h1><p>관리자 통합 작업이력 · TEST</p></header>
+<main>
+<p class="warning">가상 시험 기록 조회 전용입니다. 저장 기록 수는 실제 작업 건수와 다를 수 있으며 실제 작업 승인·안전 확인·법정 증빙용이 아닙니다.</p>
+<section id="login" class="panel">
+<h2>관리자 인증</h2>
+<label for="admin-key">기존 관리자 시험용 인증키</label>
+<input id="admin-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" placeholder="인증키 입력">
+<div class="actions"><button id="unlock" type="button">인증 및 조회</button></div>
+<p class="status" id="login-status" role="status" aria-live="polite">시험용 인증키는 이 페이지의 메모리에서만 사용합니다.</p>
+</section>
+<section id="admin" hidden>
+<section class="panel">
+<div class="row"><h2>저장 기록 검색</h2><button type="button" id="lock" class="secondary">인증 종료</button></div>
+<div class="filter">
+<div><label for="start">보관 시작일 (KST)</label><input type="date" id="start"></div>
+<div><label for="end">보관 종료일 (KST)</label><input type="date" id="end"></div>
+<div><label for="site">가상 작업개소</label><select id="site"><option value="">전체</option><option value="TEST-001">모의훈련 A시설 · 배수 맨홀</option><option value="TEST-002">모의훈련 B시설 · 집수정</option><option value="TEST-003">모의훈련 C시설 · 저수조</option><option value="TEST-GENERIC">기타 허용 시험개소</option></select></div>
+</div>
+<div class="actions"><button type="button" id="search">작업이력 조회</button><button type="button" id="reset" class="secondary">검색조건 초기화</button></div>
+<p class="muted">최신 보관순, 한 번에 최대 30건 조회. 이 페이지는 관리자 인증을 10분 동안 사용하지 않으면 종료합니다.</p>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</section>
+<section class="panel">
+<h2 id="list-title">저장된 시험 기록</h2>
+<div id="records"></div>
+<div class="actions"><button type="button" id="more" class="secondary" hidden>다음 기록 더 보기</button></div>
+</section>
+<section class="panel" id="detail" hidden>
+<div class="row"><h2>시험 기록 상세</h2><button type="button" class="secondary" id="close-detail">상세 닫기</button></div>
+<div id="detail-content"></div>
+</section>
+</section>
+</main>
+<script>
+(() => {
+"use strict";
+const API="https://safepass-monitor.myeongeunyang495.workers.dev/v3/history/";
+const $=id=>document.getElementById(id);
+const sites={"TEST-001":"모의훈련 A시설 · 배수 맨홀","TEST-002":"모의훈련 B시설 · 집수정","TEST-003":"모의훈련 C시설 · 저수조","TEST-GENERIC":"기타 허용 시험개소"};
+const gasType={before_permit:"작업허가 전",before_start:"작업시작 전",reentry:"재출입",during_work:"계속 작업 중"};
+const gasState={within_limits:"입력값 기준 범위 충족 기록",danger:"위험 기록",incomplete:"판정 보류 기록"};
+const phone={confirmed:"직접 통화 확인",no_answer:"미응답",abnormal:"이상 기록"};
+const eventType={invite_created:"초대 발급",invite_redeemed:"초대 인증",invite_revoked:"초대 폐기",ack:"직접 응답",phone_check:"통화 결과",check_timer_started:"확인 주기 시작",stop:"작업중지 요청",stop_received:"중지 수신",emergency:"SOS 요청",suspension_created:"중지 기록 생성",suspension_evacuation:"대피 확인 변경",suspension_checklist:"중지 점검표",suspension_resume_request:"재개 검토 요청",suspension_hazard_review:"위험 검토",suspension_approve_test:"시험 재개 승인 기록",permit_created:"허가서 초안 생성",permit_updated:"허가서 초안 수정",ai_review_requested:"AI 검토 요청",gas_record:"가스 측정",gas_danger:"가스 위험",gas_storage_error:"가스 저장 오류"};
+const stopLabel={stopped:"작업중지",resume_requested:"재개 검토 요청",resume_approved_test:"시험용 재개 승인 기록"};
+const roles={monitor:"감시인",worker:"작업자",admin:"관리자","test-admin":"시험 관리자"};
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+let key="",epoch=0,deadline=0,timer=null,controller=null,busy=false,rows=[],cursor=null,filters={};
+
+const known=(table,k)=>Object.prototype.hasOwnProperty.call(table,k)?table[k]:"미확인";
+const time=v=>Number.isSafeInteger(v)&&v>0&&v<=8640000000000000?new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):"기록 없음";
+const value=v=>typeof v==="number"&&Number.isFinite(v)?String(v):"미기록";
+const worker=v=>Number.isInteger(v)&&v>=1&&v<=20?"시험 작업자 "+v:"대상 미확인";
+const yes=v=>v===true?"확인 기록 있음":v===false?"미확인":"정보 없음";
+function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
+function msg(id,text,error=false){const e=$(id);e.textContent=text;e.classList.toggle("error",error);}
+function clearDetail(){$("detail-content").replaceChildren();$("detail").hidden=true;}
+function controls(){for(const id of ["search","reset"])$(id).disabled=busy;$("more").hidden=!cursor;$("more").disabled=busy;}
+function lock(message="인증이 종료되었습니다. 다시 인증하세요."){
+    epoch++;controller?.abort();controller=null;clearTimeout(timer);key="";deadline=0;busy=false;rows=[];cursor=null;filters={};
+    $("admin-key").value="";$("records").replaceChildren();clearDetail();$("list-title").textContent="저장된 시험 기록";
+    $("start").value="";$("end").value="";$("site").value="";$("status").textContent="";
+    $("admin").hidden=true;$("login").hidden=false;$("unlock").disabled=false;controls();
+    msg("login-status",message);
+}
+function touch(){
+    deadline=Date.now()+10*60*1000;clearTimeout(timer);
+    timer=setTimeout(()=>lock("10분 동안 사용하지 않아 인증이 종료되었습니다."),10*60*1000);
+}
+function active(){return Boolean(key && Date.now()<deadline);}
+async function request(action,body){
+    if(!active())throw Object.assign(Error("인증 만료"),{status:401});
+    const runEpoch=epoch;const ac=new AbortController();controller=ac;
+    const timeout=setTimeout(()=>ac.abort(),12000);
+    try{
+        const r=await fetch(API+action,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+            body:JSON.stringify(body),credentials:"omit",cache:"no-store",redirect:"error",signal:ac.signal});
+        if(runEpoch!==epoch||!active())throw Object.assign(Error("인증 종료"),{obsolete:true});
+        if(!r.ok)throw Object.assign(Error("조회 실패"),{status:r.status});
+        const d=await r.json();
+        if(runEpoch!==epoch||!active())throw Object.assign(Error("인증 종료"),{obsolete:true});
+        if(d?.ok!==true||d.mode!=="TEST")throw Error("시험 서버 응답 확인 불가");
+        touch();return d;
+    }finally{clearTimeout(timeout);if(controller===ac)controller=null;}
+}
+function error(e,id){
+    if(e.obsolete)return;
+    if(e.status===401){lock("관리자 시험용 인증키가 올바르지 않거나 인증이 만료되었습니다.");return;}
+    const text=e.status===403?"이 시험 웹앱 주소에서 조회할 수 없습니다. 서버 설정을 확인하세요.":e.status===400?"검색조건을 확인하세요.":e.status===404?"저장된 시험 기록을 찾을 수 없습니다.":"서버 조회에 실패했습니다. API 배포, D1 연결 및 네트워크를 확인하세요.";
+    msg(id,text,true);
+}
+function validRow(r){return r&&typeof r.archiveId==="string"&&uuid.test(r.archiveId)&&Object.hasOwn(sites,r.siteCode)&&Number.isSafeInteger(r.archivedAt)&&Number.isSafeInteger(r.workerCount)&&r.workerCount>=1&&r.workerCount<=20&&typeof r.stopRecorded==="boolean";}
+function renderList(){
+    const list=$("records");list.replaceChildren();
+    $("list-title").textContent="조회된 시험 스냅샷 "+rows.length+"건";
+    if(!rows.length){list.append(el("p","해당 조건의 보관 기록이 없습니다.","muted"));return;}
+    for(const r of rows){
+        const card=el("article",undefined,"record");
+        const line=el("div",undefined,"row");
+        line.append(el("strong",known(sites,r.siteCode)),el("span",r.stopRecorded?"작업중지 기록 있음":"중지 기록 표시 없음",r.stopRecorded?"pill stop":"pill"));
+        const meta=el("p","보관: "+time(r.archivedAt)+" · 등록 "+r.workerCount+"명 · 가스 측정 "+(r.gasRecordCount===null?"미제공":value(r.gasRecordCount)+"건"),"muted");
+        const button=el("button","상세보기","secondary");button.type="button";button.onclick=()=>loadDetail(r.archiveId);
+        card.append(line,meta,button);list.append(card);
+    }
+}
+function readFilters(){
+    const start=$("start").value,end=$("end").value;
+    if(start&&end&&start>end)throw Error("시작일은 종료일보다 늦을 수 없습니다.");
+    return {startDate:start,endDate:end,siteCode:$("site").value};
+}
+async function loadList({initial=false,append=false}={}){
+    if(busy)return;
+    if(!active()){lock("인증이 만료되었습니다.");return;}
+    let f;
+    try{f=append?filters:readFilters();}catch(e){msg("status",e.message,true);return;}
+    if(append&&!cursor)return;
+    busy=true;controls();$("unlock").disabled=true;
+    const g=epoch, id=initial?"login-status":"status";
+    if(!append){rows=[];cursor=null;clearDetail();renderList();}
+    msg(id,"시험 작업이력 조회 중...");
+    try{
+        const d=await request("list",{...f,...(append?{cursor}:{})});
+        if(g!==epoch)return;
+        if(d.kind!=="TEST_HISTORY_LIST"||!Array.isArray(d.items)||d.items.length>30||!d.items.every(validRow))throw Error("Invalid response");
+        const c=d.nextCursor;
+        if(c!==null&&(!c||!Number.isSafeInteger(c.at)||!uuid.test(c.id||"")))throw Error("Invalid cursor");
+        filters=f;const seen=new Set(rows.map(r=>r.archiveId));
+        for(const r of d.items){if(!seen.has(r.archiveId)){rows.push(r);seen.add(r.archiveId);}}
+        cursor=c;renderList();$("login").hidden=true;$("admin").hidden=false;
+        msg("status",rows.length+"건 표시"+(cursor?" · 추가 기록을 조회할 수 있습니다.":" · 조회 범위의 마지막 기록입니다."));
+    }catch(e){
+        if(g!==epoch)return;
+        if(initial){lock("관리자 조회 실패. 인증키 또는 API 배포 상태를 확인하세요.");if(e.status===401)msg("login-status","관리자 시험용 인증키가 올바르지 않습니다.",true);}
+        else error(e,"status");
+    }finally{if(g===epoch){busy=false;controls();$("unlock").disabled=false;}}
+}
+function table(parent,heads,data){
+    if(data===null){parent.append(el("p","이 기록은 보관되지 않았거나 확인할 수 없습니다.","muted"));return;}
+    if(!Array.isArray(data)||!data.length){parent.append(el("p","보관된 항목 없음","muted"));return;}
+    const wrap=el("div",undefined,"tablewrap"),t=el("table"),tr=el("tr");
+    for(const h of heads)tr.append(el("th",h));t.append(tr);
+    for(const r of data){const row=el("tr");for(const c of r)row.append(el("td",String(c)));t.append(row);}
+    wrap.append(t);parent.append(wrap);
+}
+function renderDetail(record,s){
+    const p=$("detail-content");p.replaceChildren();
+    p.append(el("p",known(sites,record.siteCode)),el("p","보관: "+time(record.archivedAt)+" · 서버 조회: "+time(record.capturedAt)),el("p","세션 생성 "+(s.sessionStartSource==="derived_from_8h_expiry"?"추정(8시간 만료 기준): ":"기록: ")+time(record.sessionStartedAt),"muted"));
+    p.append(el("p",record.stopRecorded?"작업중지 기록 있음 — 실제 대피나 안전 상태를 보증하지 않음":"작업중지 기록 표시 없음 — 안전 상태를 보증하지 않음",record.stopRecorded?"warning":"muted"));
+    p.append(el("h3","작업자별 기록"));table(p,["대상","최근 통신","직접 응답","통화 결과","중지 수신","SOS"],Array.isArray(s.workers)?s.workers.map(w=>[worker(w.worker),time(w.lastSeen),time(w.lastAck),known(phone,w.phoneResult),time(w.stopReceivedAt),time(w.emergencyAt)]):null);
+    p.append(el("h3","가스농도 측정 이력"));
+    if(!Array.isArray(s.gas))table(p,[],null);
+    else if(!s.gas.length)p.append(el("p","보관된 측정 항목 없음","muted"));
+    else for(const r of s.gas.slice(0,100)){
+        p.append(el("p",worker(r.worker)+" · "+known(gasType,r.type)+" · "+time(r.recordedAt)+" · "+known(gasState,r.status)));
+        table(p,["지점","O₂ (%)","CO₂ (%)","CO (ppm)","H₂S (ppm)","LEL (%LEL)"],Array.isArray(r.points)?r.points.map(q=>[value(q.point),...["o2","co2","co","h2s","lel"].map(k=>value(q.values?.[k]))]):null);
+    }
+    p.append(el("h3","작업중지 및 대피 확인"));
+    if(!s.suspension)p.append(el("p","작업중지 상세정보 미보관","muted"));
+    else {p.append(el("p","서버 중지 상태: "+yes(s.suspension.stopped)+" · 중지 기록 수: "+value(s.suspension.count)));
+        const a=s.suspension.active;
+        if(a){p.append(el("p",known(stopLabel,a.status)+" · "+time(a.stoppedAt)));table(p,["대상","대피 확인 기록","시각"],Array.isArray(a.evacuation)?a.evacuation.map(e=>[worker(e.worker),yes(e.confirmed),time(e.confirmedAt)]):null);}
+        else p.append(el("p","활성 중지 상세 없음","muted"));}
+    p.append(el("h3","주요 사건 기록"));table(p,["시각","기록","역할","대상"],Array.isArray(s.events)?s.events.map(e=>[time(e.at),known(eventType,e.type),known(roles,e.role),worker(e.worker)]):null);
+    p.append(el("h3","보관 범위"),el("p","일부 조회 가능한 시험 기록만 보관합니다. 전체 입퇴실·허가서·서명 및 AI 결과 원문은 미포함이며, 보관 수량과 원래 세션의 총 기록 수가 다를 수 있습니다.","muted"));
+    if(s.scope?.gasTruncated===true||s.scope?.eventsTruncated===true)p.append(el("p","일부 기록만 보관됨 (최대 가스 100건·사건 200건).","warning"));
+    $("detail").hidden=false;
+}
+async function loadDetail(archiveId){
+    if(busy)return;if(!active()){lock("인증이 만료되었습니다.");return;}
+    busy=true;controls();clearDetail();const g=epoch;msg("status","상세 기록 조회 중...");
+    try{const d=await request("detail",{archiveId});if(g!==epoch)return;
+        if(d.kind!=="TEST_HISTORY_DETAIL"||!validRow(d.record)||d.record.archiveId!==archiveId||d.snapshot?.schema!==1||d.snapshot.kind!=="TEST_SESSION_SNAPSHOT"||d.snapshot.siteCode!==d.record.siteCode)throw Error("Invalid detail");
+        renderDetail(d.record,d.snapshot);$("detail").scrollIntoView({block:"start",behavior:"auto"});msg("status","시험 상세 기록을 열었습니다.");
+    }catch(e){if(g===epoch)error(e,"status");}
+    finally{if(g===epoch){busy=false;controls();}}
+}
+$("unlock").onclick=()=>{if(busy)return;const input=$("admin-key");const k=input.value.trim();input.value="";if(!k){msg("login-status","관리자 시험용 인증키를 입력하세요.",true);return;}key=k;epoch++;touch();loadList({initial:true});};
+$("admin-key").addEventListener("keydown",e=>{if(e.key==="Enter"){$("unlock").click();}});
+$("lock").onclick=()=>lock();
+$("search").onclick=()=>loadList();
+$("reset").onclick=()=>{$("start").value="";$("end").value="";$("site").value="";loadList();};
+$("more").onclick=()=>loadList({append:true});
+$("close-detail").onclick=clearDetail;
+window.addEventListener("pagehide",()=>lock());
+document.addEventListener("visibilitychange",()=>{if(key&&!active())lock("인증이 만료되었습니다.");});
+controls();
+})();
+</script>
+</body>
+</html>
+
+
+
