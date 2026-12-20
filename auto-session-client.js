@@ -1,7 +1,7 @@
 /*
  * KORAIL SAFE PASS 2.0
  * 모바일 세션 자동발급 및 연결
- * STEP 38-2-B / TEST ONLY — 작업자별 일회용 초대 링크 및 로컬 QR
+ * STEP 38-2-C / TEST ONLY — 작업자별 초대 재발급 및 만료 관리
  */
 
 (() => {
@@ -1802,12 +1802,18 @@ module.exports = QRCode;
         invitePanel.hidden = true;
         login.after(invitePanel);
 
+        let activeEntries = [];
+        let inviteStatus = null;
+        let reissueBusy = false;
+        let inviteClosed = false;
+        const inviteRequests = new Set();
+
         function buildInvites(workers) {
             invitePanel.replaceChildren();
             const h = document.createElement('h2');
             h.textContent = '작업자별 초대 링크 (모의훈련)';
             const note = document.createElement('p');
-            note.textContent = '각 작업자에게 본인의 링크만 전달하세요. 링크는 일회용이며 최대 10분간 유효합니다. 실제 작업 승인용이 아닙니다.';
+            note.textContent = '각 작업자에게 본인의 링크만 전달하세요. 링크는 일회용이며 최대 10분간 유효합니다. 사용 여부는 이 화면에서 실시간 확인되지 않습니다. 실제 작업 승인용이 아닙니다.';
             const status = document.createElement('p');
             status.setAttribute('role', 'status');
             invitePanel.append(h, note, status);
@@ -1851,7 +1857,52 @@ module.exports = QRCode;
                     const hint = document.createElement('p');
                     hint.textContent = '작업자 본인의 휴대폰 카메라로 스캔하세요. 최대 10분, 1회 사용 가능합니다.';
                     qrBox.append(canvas, hint);
-                    const entry = {worker, info, field, copy, qrButton, qrBox, canvas, expiresAt: 0};
+                    const reissue = document.createElement('button');
+                    reissue.type = 'button';
+                    reissue.className = 'full';
+                    reissue.textContent = '초대 링크·QR 재발급';
+                    reissue.style.background = '#475569';
+                    reissue.disabled = true;
+
+                    const authBox = document.createElement('div');
+                    authBox.hidden = true;
+                    authBox.style.cssText = 'padding:10px;border:1px solid #94a3b8;border-radius:8px;margin:8px 0;';
+                    const authNote = document.createElement('p');
+                    authNote.textContent = '기존 미사용 초대 링크가 무효화됩니다. 이미 연결된 기기의 접속 권한은 해제되지 않습니다.';
+                    const authInput = document.createElement('input');
+                    authInput.type = 'password';
+                    authInput.autocomplete = 'off';
+                    authInput.setAttribute('aria-label', '관리자 시험용 인증키');
+                    authInput.placeholder = '관리자 시험용 인증키';
+                    const submit = document.createElement('button');
+                    submit.type = 'button';
+                    submit.className = 'full';
+                    submit.textContent = '이 작업자만 재발급';
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'full';
+                    close.textContent = '취소';
+                    close.style.background = '#475569';
+                    authBox.append(authNote, authInput, submit, close);
+
+                    const entry = {
+                        worker, info, field, copy, qrButton, qrBox, canvas,
+                        reissue, authBox, authInput, submit, close, expiresAt: 0
+                    };
+                    reissue.onclick = () => {
+                        if (!canReissue()) return;
+                        const opening = authBox.hidden;
+                        closeAuthBoxes();
+                        if (opening) {
+                            authBox.hidden = false;
+                            authInput.focus();
+                        }
+                    };
+                    close.onclick = () => {
+                        authInput.value = '';
+                        authBox.hidden = true;
+                    };
+                    submit.onclick = () => reissueOne(entry);
                     qrButton.onclick = () => {
                         if (entry.expiresAt <= Date.now() || !field.value) {
                             expireEntry(entry);
@@ -1887,104 +1938,198 @@ module.exports = QRCode;
                             info.textContent = '링크를 길게 눌러 직접 복사하세요.';
                         }
                     };
-                    row.append(name, info, field, copy, qrButton, qrBox);
+                    row.append(name, info, field, copy, qrButton, qrBox, reissue, authBox);
                     invitePanel.append(row);
                     return entry;
                 })
             };
         }
 
-        function expireEntry(entry) {
+        function clearEntry(entry, text) {
+            entry.expiresAt = 0;
             entry.field.value = '';
             entry.field.hidden = true;
             entry.copy.hidden = true;
             entry.qrButton.hidden = true;
             entry.qrBox.hidden = true;
             entry.canvas.width = entry.canvas.height = 0;
+            entry.qrButton.textContent = 'QR코드 보기';
             entry.qrButton.setAttribute('aria-expanded', 'false');
-            entry.info.textContent = '초대 링크 만료';
+            entry.info.textContent = text;
+        }
+
+        function expireEntry(entry) {
+            clearEntry(entry, '초대 링크 만료 · 재발급 가능');
+            refreshInviteStatus();
         }
 
         let inviteExpiryTimer = null;
 
-        async function issueWorkerInvites(sessionId, workers, adminKey) {
-            if (inviteExpiryTimer !== null) clearInterval(inviteExpiryTimer);
-            const {status, entries} = buildInvites(workers);
-            let success = 0;
-            status.textContent = '작업자별 초대 링크 발급 중...';
-            for (const entry of entries) {
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 10000);
-                try {
-                    const response = await fetch(
-                        API + '/v3/session/' + encodeURIComponent(sessionId) + '/invite',
-                        {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Authorization': 'Bearer ' + adminKey
-                            },
-                            body: JSON.stringify({role: 'worker', workerId: entry.worker.id}),
-                            cache: 'no-store',
-                            signal: controller.signal
-                        }
-                    );
-                    const data = await response.json();
-                    if (!response.ok || !data.ok ||
-                        data.sessionId !== sessionId ||
-                        data.role !== 'worker' ||
-                        data.workerId !== entry.worker.id ||
-                        !/^[a-f0-9]{64}$/.test(data.inviteCode || '') ||
-                        !Number.isFinite(data.expiresAt) ||
-                        data.expiresAt <= Date.now()) {
-                        throw new Error('초대 발급 응답 확인 필요');
-                    }
-                    const url = new URL('worker-v3.html', location.href);
-                    url.search = '';
-                    url.hash = new URLSearchParams({
-                        sid: sessionId,
-                        code: data.inviteCode
-                    }).toString();
-                    entry.field.value = url.href;
-                    entry.expiresAt = data.expiresAt;
-                    entry.info.textContent = '발급 완료 · 만료 ' +
-                        new Date(data.expiresAt).toLocaleTimeString('ko-KR');
-                    entry.field.hidden = false;
-                    entry.copy.hidden = false;
-                    success++;
-                    // QR 렌더링 실패가 이미 발급된 링크를 무효화하지 않도록 분리
-                    try {
-                        paintInviteQR(entry.canvas, url.href);
-                        entry.qrButton.hidden = false;
-                    } catch {
-                        entry.canvas.width = entry.canvas.height = 0;
-                        entry.qrButton.hidden = true;
-                        entry.info.textContent += ' · QR 생성 실패, 링크 복사 사용';
-                    }
-                } catch {
-                    entry.info.textContent = '발급 실패 또는 응답 불명확 · 관리자 확인 필요';
-                } finally {
-                    clearTimeout(timeout);
-                }
-            }
-            adminKey = '';
-            status.textContent = success + '/' + entries.length + '명 초대 링크 발급 완료' +
-                (success < entries.length ? ' · 실패한 링크는 다시 확인하세요.' : '');
-            const checkExpiry = () => {
-                for (const entry of entries) {
-                    if (entry.expiresAt && entry.expiresAt <= Date.now() && entry.field.value) {
-                        expireEntry(entry);
-                    }
-                }
-                if (!entries.some(entry => entry.field.value)) {
-                    clearInterval(inviteExpiryTimer);
-                    inviteExpiryTimer = null;
-                }
-            };
-            inviteExpiryTimer = setInterval(checkExpiry, 1000);
-            checkExpiry();
+        function sameIssuedSession() {
+            return !inviteClosed && !!issued &&
+                issued.expiresAt > Date.now() &&
+                $('sid') && $('sid').value.trim() === issued.sessionId;
         }
 
+        function canReissue() {
+            return sameIssuedSession() && !busy && !reissueBusy;
+        }
+
+        function closeAuthBoxes() {
+            for (const entry of activeEntries) {
+                entry.authInput.value = '';
+                entry.authBox.hidden = true;
+            }
+        }
+
+        function refreshInviteStatus() {
+            if (!inviteStatus || inviteClosed) return;
+            const now = Date.now();
+            const count = activeEntries.filter(e => e.field.value && e.expiresAt > now).length;
+            if (issued && issued.expiresAt <= now) {
+                inviteStatus.textContent = '시험 세션 만료 · 새 시험 세션이 필요합니다.';
+            } else if (reissueBusy) {
+                inviteStatus.textContent = '선택한 작업자 초대 재발급 중...';
+            } else if (busy) {
+                inviteStatus.textContent = count + '/' + activeEntries.length + '명 초대 발급 중...';
+            } else {
+                inviteStatus.textContent = count + '/' + activeEntries.length +
+                    '명 초대 표시 중 (사용 여부 미확인) · 필요 시 개별 재발급';
+            }
+            for (const entry of activeEntries) {
+                entry.reissue.disabled = !canReissue();
+                entry.submit.disabled = !canReissue();
+            }
+        }
+
+        function checkExpiry() {
+            if (inviteClosed) return;
+            const now = Date.now();
+            for (const entry of activeEntries) {
+                if (entry.expiresAt && entry.expiresAt <= now) expireEntry(entry);
+            }
+            if (!issued || issued.expiresAt <= now) {
+                for (const entry of activeEntries) clearEntry(entry, '시험 세션 만료');
+                closeAuthBoxes();
+                clearInterval(inviteExpiryTimer);
+                inviteExpiryTimer = null;
+            }
+            refreshInviteStatus();
+        }
+
+        async function requestInvite(sessionId, entry, adminKey, reissuing) {
+            const controller = new AbortController();
+            inviteRequests.add(controller);
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            try {
+                if (inviteClosed) return false;
+                const response = await fetch(
+                    API + '/v3/session/' + encodeURIComponent(sessionId) + '/invite',
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + adminKey
+                        },
+                        body: JSON.stringify({role: 'worker', workerId: entry.worker.id}),
+                        cache: 'no-store',
+                        signal: controller.signal
+                    }
+                );
+                if (response.status === 401 || response.status === 403) {
+                    if (!inviteClosed) entry.info.textContent =
+                        '관리자 인증 실패 · 기존 링크의 무효화는 확인되지 않았습니다.';
+                    return false;
+                }
+                const data = await response.json();
+                if (!response.ok || !data.ok ||
+                    data.sessionId !== sessionId ||
+                    data.role !== 'worker' ||
+                    data.workerId !== entry.worker.id ||
+                    !/^[a-f0-9]{64}$/.test(data.inviteCode || '') ||
+                    !Number.isFinite(data.expiresAt) ||
+                    data.expiresAt <= Date.now() ||
+                    !issued || issued.sessionId !== sessionId ||
+                    issued.expiresAt <= Date.now() ||
+                    data.expiresAt > issued.expiresAt
+                ) throw new Error('초대 발급 응답 확인 필요');
+                if (inviteClosed) return false;
+
+                const url = new URL('worker-v3.html', location.href);
+                url.search = '';
+                url.hash = new URLSearchParams({
+                    sid: sessionId, code: data.inviteCode
+                }).toString();
+                entry.field.value = url.href;
+                entry.expiresAt = data.expiresAt;
+                entry.info.textContent = (reissuing ? '재발급 완료' : '발급 완료') +
+                    ' · 만료 ' + new Date(data.expiresAt).toLocaleTimeString('ko-KR');
+                entry.field.hidden = false;
+                entry.copy.hidden = false;
+                try {
+                    paintInviteQR(entry.canvas, url.href);
+                    entry.qrButton.hidden = false;
+                } catch {
+                    entry.canvas.width = entry.canvas.height = 0;
+                    entry.qrButton.hidden = true;
+                    entry.info.textContent += ' · QR 생성 실패, 링크 복사 사용';
+                }
+                return true;
+            } catch {
+                if (!inviteClosed) entry.info.textContent = reissuing
+                    ? '재발급 결과 불명확 · 이전 링크의 무효화는 확인되지 않았습니다. 관리자 확인 필요.'
+                    : '발급 실패 또는 응답 불명확 · 관리자 확인 필요';
+                return false;
+            } finally {
+                adminKey = '';
+                clearTimeout(timeout);
+                inviteRequests.delete(controller);
+            }
+        }
+
+        async function issueWorkerInvites(sessionId, workers, adminKey) {
+            if (inviteClosed) return;
+            if (inviteExpiryTimer !== null) clearInterval(inviteExpiryTimer);
+            const {status, entries} = buildInvites(workers);
+            activeEntries = entries;
+            inviteStatus = status;
+            inviteExpiryTimer = setInterval(checkExpiry, 1000);
+            refreshInviteStatus();
+            for (const entry of entries) {
+                if (inviteClosed) break;
+                await requestInvite(sessionId, entry, adminKey, false);
+                refreshInviteStatus();
+            }
+            adminKey = '';
+        }
+
+        async function reissueOne(entry) {
+            if (!canReissue() || !activeEntries.includes(entry)) return;
+            let key = entry.authInput.value.trim();
+            entry.authInput.value = '';
+            if (!key) {
+                entry.info.textContent = '관리자 인증키를 입력하세요.';
+                entry.authInput.focus();
+                return;
+            }
+            if (!confirm(entry.worker.name + '의 초대 링크·QR만 재발급하시겠습니까? ' +
+                '기존 미사용 링크는 무효화됩니다. 이미 연결된 기기의 토큰은 유지됩니다.')) {
+                key = '';
+                return;
+            }
+            const sessionId = issued.sessionId;
+            reissueBusy = true;
+            closeAuthBoxes();
+            clearEntry(entry, '재발급 중...');
+            refreshInviteStatus();
+            try {
+                await requestInvite(sessionId, entry, key, true);
+            } finally {
+                key = '';
+                reissueBusy = false;
+                if (!inviteClosed) checkExpiry();
+            }
+        }
 
         // =====================================
         // 1. 상태 메시지
@@ -2045,6 +2190,7 @@ module.exports = QRCode;
             $('as-retry').hidden = !issued;
 
             $('as-retry').disabled = busy;
+            refreshInviteStatus();
 
         }
 
@@ -2482,7 +2628,14 @@ module.exports = QRCode;
             () => {
 
                 $('as-key').value = '';
+                inviteClosed = true;
+                for (const controller of inviteRequests) controller.abort();
                 if (inviteExpiryTimer !== null) clearInterval(inviteExpiryTimer);
+                inviteExpiryTimer = null;
+                closeAuthBoxes();
+                for (const entry of activeEntries) clearEntry(entry, '페이지 종료');
+                activeEntries = [];
+                inviteStatus = null;
                 for (const input of invitePanel.querySelectorAll('input')) input.value = '';
                 for (const canvas of invitePanel.querySelectorAll('canvas')) canvas.width = canvas.height = 0;
                 invitePanel.replaceChildren();
