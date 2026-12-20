@@ -1,7 +1,7 @@
 /*
  * KORAIL SAFE PASS 2.0
- * STEP 39-3 / TEST ONLY
- * 관리자 인증 기반 가상 작업개소 조회 및 부서 매핑 후보
+ * STEP 39-4/5 / TEST ONLY
+ * 가상 작업개소 선택 및 시험 세션 개소명 연동
  */
 (() => {
     "use strict";
@@ -11,7 +11,13 @@
     const clean = value => String(value ?? "").trim();
     const norm = value => clean(value).replace(/\s+/g, "").toLowerCase();
     const uniq = values => [...new Set(values)];
-    const TEST_SITE = "모의훈련 선택 개소";
+    // 이 단계에서는 사전에 정의한 가상 개소명만 세션으로 보낸다.
+    // 실제 시설명, 내부 위치, 부서 정보는 세션 생성 요청에 포함하지 않는다.
+    const TEST_LABELS = Object.freeze({
+        "TEST-001": {site: "모의훈련 A시설", detailName: "배수 맨홀"},
+        "TEST-002": {site: "모의훈련 B시설", detailName: "집수정"},
+        "TEST-003": {site: "모의훈련 C시설", detailName: "저수조"}
+    });
 
     function canonical(value) {
         const v = clean(value);
@@ -113,6 +119,7 @@
         let controller = null;
         let applied = false;
         let previousSite = "";
+        let appliedSiteLabel = "";
         let closed = false;
 
         function message(text, error = false) {
@@ -128,13 +135,17 @@
         }
 
         function clearApplied(restore = true) {
-            if (restore && applied && siteInput.value === TEST_SITE && !siteInput.disabled) {
-                siteInput.value = previousSite;
-                siteInput.dispatchEvent(new Event("input", {bubbles: true}));
-            }
+            const shouldRestore = restore && applied &&
+                siteInput.value === appliedSiteLabel && !siteInput.disabled;
+            const original = previousSite;
             applied = false;
             previousSite = "";
+            appliedSiteLabel = "";
             delete window.SAFE_TEST_SITE_CONTEXT;
+            if (shouldRestore) {
+                siteInput.value = original;
+                siteInput.dispatchEvent(new Event("input", {bubbles: true}));
+            }
         }
 
         function clearResult() {
@@ -297,15 +308,37 @@
         };
         $("sm-apply").onclick = () => {
             if (closed || !selected || !$("sm-confirm").checked || siteInput.disabled) return;
+            const fixture = Object.prototype.hasOwnProperty.call(TEST_LABELS, selected.spaceId)
+                ? TEST_LABELS[selected.spaceId] : null;
+            if (!fixture || selected.manageNo !== selected.spaceId ||
+                selected.site !== fixture.site || selected.detailName !== fixture.detailName) {
+                clearApplied();
+                message("등록된 가상 개소명과 공간명이 일치하지 않습니다. 시험 KV 데이터를 확인하세요.", true);
+                return;
+            }
             if (!applied) previousSite = siteInput.value;
             applied = true;
-            siteInput.value = TEST_SITE;
+            appliedSiteLabel = fixture.site + " · " + fixture.detailName + " · " + selected.spaceId;
+            siteInput.value = appliedSiteLabel;
             siteInput.dispatchEvent(new Event("input", {bubbles: true}));
             window.SAFE_TEST_SITE_CONTEXT = {
-                ...selected, selectionConfirmed: true, verified: false
+                ...selected,
+                sessionSiteLabel: appliedSiteLabel,
+                selectionConfirmed: true,
+                verified: false
             };
-            message("시험 개소 반영 완료. 아래 세션 발급 버튼을 누르세요. 세부 정보는 서버 세션에 전송하지 않습니다.");
+            message("가상 개소명 반영 완료: " + appliedSiteLabel +
+                " · 아래 세션 발급 버튼을 누르세요. 부서 정보와 상세 위치는 이 화면에만 유지됩니다.");
         };
+
+        siteInput.addEventListener("input", () => {
+            if (applied && siteInput.value !== appliedSiteLabel) {
+                clearApplied(false);
+                $("sm-confirm").checked = false;
+                $("sm-apply").disabled = true;
+                message("개소명이 수동 변경되었습니다. 자동 선택을 사용하려면 선택 결과를 다시 확인하세요.");
+            }
+        });
 
         key.addEventListener("input", () => reset());
         for (const id of ["as-open", "as-drill", "as-cancel"]) {
