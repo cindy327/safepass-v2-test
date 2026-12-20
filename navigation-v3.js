@@ -29,6 +29,13 @@
         },
 
         {
+            id: "suspension",
+            title: "작업중지·대피 확인",
+            icon: "⚠️",
+            panel: "su-panel"
+        },
+
+        {
             id: "gas",
             title: "실시간 가스농도 모니터링",
             icon: "📊",
@@ -108,6 +115,9 @@
             min-height:58px;
 
             width:100%;
+            min-width:0;
+            box-sizing:border-box;
+            overflow-wrap:anywhere;
 
             padding:8px;
 
@@ -212,7 +222,7 @@
             #sp-menu-grid {
 
                 grid-template-columns:
-                    repeat(5,minmax(0,1fr));
+                    repeat(6,minmax(0,1fr));
 
             }
 
@@ -328,6 +338,12 @@
 
                 viewArea.appendChild(panel);
 
+                // DOMContentLoaded 이후 생성된 su-panel도 현재 탭에 맞춰 표시한다.
+                panel.classList.toggle(
+                    "sp-view-inactive",
+                    menu.id !== currentView
+                );
+
             }
 
         }
@@ -402,6 +418,13 @@
         viewTitle.textContent =
             target.title;
 
+        // 기존 접이식 대피 확인 화면을 펼친다.
+        // 기존 suspension-client.js의 toggle 이벤트가 상태를 조회한다.
+        if (id === "suspension" && scroll) {
+            const details = $("su-details");
+            if (details && !details.open) details.open = true;
+        }
+
         // 기존 작업자 모니터링은 유지하고
         // 추가 기능만 선택적으로 표시
 
@@ -427,6 +450,9 @@
     // ====================================
 
     function updateConnection() {
+
+        // 일부 모듈은 DOMContentLoaded에서 패널을 뒤늦게 생성한다.
+        attachPanels();
 
         const sid =
             typeof session === "string"
@@ -490,3 +516,6 @@
     );
 
 })();
+
+
+
