@@ -509,8 +509,6 @@
 
             unit.textContent = gas.unit;
 
-            input.oninput = () => {
-
 input.oninput = () => {
 
     // 입력 도중에는 위험 상태를 확정하지 않음
@@ -1506,3 +1504,6 @@ input.onchange = () => {
     }, 1000);
 
 })();
+
+
+
