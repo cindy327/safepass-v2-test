@@ -48,10 +48,21 @@
         }
 
         #gas-open {
+            display:block;
+            box-sizing:border-box;
             width:100%;
+            max-width:100%;
+            min-height:58px;
             background:#1754a1;
             color:white;
             margin:12px 0;
+            padding:12px 10px;
+            white-space:normal;
+            overflow-wrap:anywhere;
+        }
+
+        #gas-open[hidden] {
+            display:none !important;
         }
 
         #gas-panel {
@@ -176,13 +187,29 @@
         document.createElement("button");
 
     openButton.id = "gas-open";
+    openButton.type = "button";
 
     openButton.textContent =
         "＋ 추가 가스농도 측정";
 
     openButton.hidden = true;
 
-    document.body.appendChild(openButton);
+    // STEP 40-2D: 작업자 주요 조치 영역에 배치 (SOS 앞).
+    // 기존 연결 확인 및 표시 조건은 유지한다.
+    const actions = $("actions");
+    const sos = $("sosBtn");
+    const dashboard = $("dashboard");
+
+    if (actions && sos && sos.parentElement === actions) {
+        actions.insertBefore(openButton, sos);
+    } else if (actions) {
+        actions.appendChild(openButton);
+    } else if (dashboard) {
+        dashboard.appendChild(openButton);
+    } else {
+        // 이전 버전의 HTML 구조가 바뀐 경우에도 하단으로 밀리지 않게 한다.
+        document.body.prepend(openButton);
+    }
 
     // 측정 화면
 
