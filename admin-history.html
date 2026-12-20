@@ -29,6 +29,26 @@ button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-v
 .tablewrap{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:13px;min-width:430px}
 th,td{border-bottom:1px solid #dbe3ed;padding:8px;text-align:left;white-space:normal;overflow-wrap:anywhere}th{background:#edf3f9}
 @media(max-width:600px){main{padding:12px 10px 30px}.panel{padding:14px}.filter{grid-template-columns:1fr 1fr}.filter>div:last-child{grid-column:1/-1}.record button{width:100%}}
+.print-only{display:none}
+@page{size:A4 portrait;margin:13mm}
+@media print{
+  :root,body{background:white!important;color:#152b40!important;font-size:10pt}
+  body>header,main>.warning,#login,#admin>section:not(#detail),#detail>.row{display:none!important}
+  main{max-width:none;padding:0;margin:0}
+  #detail{border:0;box-shadow:none;padding:0;margin:0;background:white}
+  #detail .print-only{display:block}
+  #detail h1{font-size:18pt;margin:0 0 4mm}
+  #detail h3{font-size:12pt;margin:5mm 0 2mm;break-after:avoid;page-break-after:avoid}
+  #detail p{margin:2mm 0;font-size:10pt;overflow-wrap:anywhere}
+  #detail .warning{background:white;border:1px solid #a01919;color:#8a2020;break-inside:avoid}
+  #detail .tablewrap{overflow:visible;margin:2mm 0}
+  #detail table{min-width:0;width:100%;table-layout:fixed;font-size:9pt}
+  #detail thead{display:table-header-group}
+  #detail tr{break-inside:avoid;page-break-inside:avoid}
+  #detail th,#detail td{border:1px solid #b9c5d1;padding:1.8mm;overflow-wrap:anywhere;white-space:normal}
+  #detail th{background:#e8edf4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #detail button{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -60,7 +80,12 @@ th,td{border-bottom:1px solid #dbe3ed;padding:8px;text-align:left;white-space:no
 <div class="actions"><button type="button" id="more" class="secondary" hidden>다음 기록 더 보기</button></div>
 </section>
 <section class="panel" id="detail" hidden>
-<div class="row"><h2>시험 기록 상세</h2><button type="button" class="secondary" id="close-detail">상세 닫기</button></div>
+<div class="row"><h2>시험 기록 상세</h2><div class="actions"><button type="button" class="secondary" id="close-detail">상세 닫기</button><button type="button" id="print-detail" disabled>PDF 저장 / 인쇄</button></div></div>
+<div class="print-only">
+<h1>SAFE PASS 2.0 시험 작업이력</h1>
+<p class="warning">시험 전용 스냅샷 · 실제 작업허가서, 안전 확인 또는 완전한 작업이력 증빙이 아닙니다.</p>
+<p id="print-time"></p>
+</div>
 <div id="detail-content"></div>
 </section>
 </section>
@@ -87,8 +112,8 @@ const worker=v=>Number.isInteger(v)&&v>=1&&v<=20?"시험 작업자 "+v:"대상 �
 const yes=v=>v===true?"확인 기록 있음":v===false?"미확인":"정보 없음";
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function msg(id,text,error=false){const e=$(id);e.textContent=text;e.classList.toggle("error",error);}
-function clearDetail(){$("detail-content").replaceChildren();$("detail").hidden=true;}
-function controls(){for(const id of ["search","reset"])$(id).disabled=busy;$("more").hidden=!cursor;$("more").disabled=busy;}
+function clearDetail(){$("detail-content").replaceChildren();$("print-time").textContent="";$("detail").hidden=true;$("print-detail").disabled=true;}
+function controls(){for(const id of ["search","reset"])$(id).disabled=busy;$("more").hidden=!cursor;$("more").disabled=busy;$("print-detail").disabled=busy||$("detail").hidden||!active();}
 function lock(message="인증이 종료되었습니다. 다시 인증하세요."){
     epoch++;controller?.abort();controller=null;clearTimeout(timer);key="";deadline=0;busy=false;rows=[];cursor=null;filters={};
     $("admin-key").value="";$("records").replaceChildren();clearDetail();$("list-title").textContent="저장된 시험 기록";
@@ -170,14 +195,14 @@ async function loadList({initial=false,append=false}={}){
 function table(parent,heads,data){
     if(data===null){parent.append(el("p","이 기록은 보관되지 않았거나 확인할 수 없습니다.","muted"));return;}
     if(!Array.isArray(data)||!data.length){parent.append(el("p","보관된 항목 없음","muted"));return;}
-    const wrap=el("div",undefined,"tablewrap"),t=el("table"),tr=el("tr");
-    for(const h of heads)tr.append(el("th",h));t.append(tr);
-    for(const r of data){const row=el("tr");for(const c of r)row.append(el("td",String(c)));t.append(row);}
-    wrap.append(t);parent.append(wrap);
+    const wrap=el("div",undefined,"tablewrap"),t=el("table"),head=el("thead"),tbody=el("tbody"),tr=el("tr");
+    for(const h of heads)tr.append(el("th",h));head.append(tr);t.append(head);
+    for(const r of data){const row=el("tr");for(const c of r)row.append(el("td",String(c)));tbody.append(row);}
+    t.append(tbody);wrap.append(t);parent.append(wrap);
 }
 function renderDetail(record,s){
     const p=$("detail-content");p.replaceChildren();
-    p.append(el("p",known(sites,record.siteCode)),el("p","보관: "+time(record.archivedAt)+" · 서버 조회: "+time(record.capturedAt)),el("p","세션 생성 "+(s.sessionStartSource==="derived_from_8h_expiry"?"추정(8시간 만료 기준): ":"기록: ")+time(record.sessionStartedAt),"muted"));
+    p.append(el("p",known(sites,record.siteCode)),el("p","보관 ID: "+record.archiveId,"muted"),el("p","등록 작업자: "+record.workerCount+"명 · 서버 가스 측정 기록 수: "+(record.gasRecordCount===null?"미제공":value(record.gasRecordCount)+"건")),el("p","보관: "+time(record.archivedAt)+" · 서버 조회: "+time(record.capturedAt)),el("p","세션 생성 "+(s.sessionStartSource==="derived_from_8h_expiry"?"추정(8시간 만료 기준): ":"기록: ")+time(record.sessionStartedAt),"muted"));
     p.append(el("p",record.stopRecorded?"작업중지 기록 있음 — 실제 대피나 안전 상태를 보증하지 않음":"작업중지 기록 표시 없음 — 안전 상태를 보증하지 않음",record.stopRecorded?"warning":"muted"));
     p.append(el("h3","작업자별 기록"));table(p,["대상","최근 통신","직접 응답","통화 결과","중지 수신","SOS"],Array.isArray(s.workers)?s.workers.map(w=>[worker(w.worker),time(w.lastSeen),time(w.lastAck),known(phone,w.phoneResult),time(w.stopReceivedAt),time(w.emergencyAt)]):null);
     p.append(el("h3","가스농도 측정 이력"));
@@ -214,6 +239,20 @@ $("search").onclick=()=>loadList();
 $("reset").onclick=()=>{$("start").value="";$("end").value="";$("site").value="";loadList();};
 $("more").onclick=()=>loadList({append:true});
 $("close-detail").onclick=clearDetail;
+function preparePrint(){
+    if(!active()){lock("인증이 만료되었습니다.");return false;}
+    if(busy||$("detail").hidden||!$("detail-content").children.length)return false;
+    $("print-time").textContent="출력 요청 시각 (KST): "+time(Date.now());
+    return true;
+}
+$("print-detail").onclick=()=>{
+    if(!preparePrint())return;
+    msg("status","인쇄 대화상자에서 PDF로 저장을 선택하세요. 실제 저장 여부는 브라우저에서 확인해야 합니다.");
+    window.print();
+};
+window.addEventListener("beforeprint",()=>{
+    if(!preparePrint())clearDetail();
+});
 window.addEventListener("pagehide",()=>lock());
 document.addEventListener("visibilitychange",()=>{if(key&&!active())lock("인증이 만료되었습니다.");});
 controls();
