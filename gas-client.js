@@ -228,6 +228,12 @@
 
             추가 가스농도 측정 · 시험용
 
+            <button id="gas-new-measurement"
+                    type="button"
+                    class="gas-blue gas-wide">
+                ＋ 추가 가스농도 측정
+            </button>
+
             <button id="gas-close"
                     class="gas-gray gas-wide">
                 측정 화면 닫기
@@ -880,6 +886,8 @@ input.onchange = () => {
 
         $("gas-reset").disabled = true;
 
+        $("gas-new-measurement").disabled = true;
+
         $("gas-close").disabled = true;
 
         const controller =
@@ -1038,6 +1046,8 @@ input.onchange = () => {
 
             $("gas-reset").disabled = false;
 
+            $("gas-new-measurement").disabled = false;
+
             $("gas-close").disabled = false;
 
         }
@@ -1046,13 +1056,23 @@ input.onchange = () => {
 
     // 장비정보는 유지하고 측정값만 초기화
 
-    $("gas-reset").onclick = () => {
+    function resetMeasurement(startNew = false) {
 
         if (busy) return;
 
-        if (!confirm(
-            "모든 측정 지점과 입력값을 초기화합니까?"
-        )) return;
+        const auth = credentials();
+        const login = $("login");
+
+        if (!auth.sid || !auth.tok || !login || !login.hidden) {
+            message("작업 세션에 먼저 연결하세요.", true);
+            return;
+        }
+
+        const prompt = startNew
+            ? "새 시험 측정을 시작할까요? 현재 입력 중인 측정값은 초기화됩니다. 서버에 저장된 측정기록과 작업중지 상태는 유지됩니다."
+            : "모든 측정 지점과 입력값을 초기화합니까?";
+
+        if (!confirm(prompt)) return;
 
         selected.clear();
 
@@ -1086,7 +1106,18 @@ input.onchange = () => {
 
         );
 
-    };
+        if (startNew) {
+            // 새 측정에서는 측정 시기와 장비 상태를 다시 확인한다.
+            // 장소, 장비번호, 모델명, 검·교정일자 및 위험 이력은 유지한다.
+            $("gas-type").value = "";
+            $("gas-operation").value = "unchecked";
+            panel.scrollTop = 0;
+        }
+
+    }
+
+    $("gas-reset").onclick = () => resetMeasurement(false);
+    $("gas-new-measurement").onclick = () => resetMeasurement(true);
 
     // 기존 작업자 로그인 상태 확인
         // =====================================
