@@ -3239,6 +3239,86 @@ document.addEventListener("DOMContentLoaded",()=>{
 })();
 
 </script>
+<script id="sp-r5-compact-ui">
+/* STEP41-5B-R5: compact, large-touch mobile layout. TEST ONLY.
+   Original stage state, validation, event handlers and records are unchanged. */
+(()=>{
+'use strict';
+const q=s=>document.querySelector(s);
+const nav=q('#sp415b-nav'), actions=q('#sp415b-actions');
+if(!nav||!actions||!q('#sp-r4-site-card'))return;
+const roles=q('#sp415b-home').closest('.sp-line');
+if(!roles)return;
+roles.id='sp-r5-roles';
+const label=document.createElement('span');
+label.id='sp-r5-stage';
+label.textContent='SAFE PASS';
+actions.prepend(label);
+const trial=document.createElement('small');
+trial.id='sp-r5-trial';trial.textContent='시험용';actions.insertBefore(trial,q('#sp415b-save'));
+q('#sp415b-home').textContent='작업자';
+roles.querySelector('a').textContent='감시인·관리자';
+const css=document.createElement('style');
+css.id='sp-r5-compact-css';
+css.textContent=`
+html{scroll-padding-top:calc(var(--sp415b-height,0px) + 12px)}
+#sp415b-nav{padding:calc(6px + env(safe-area-inset-top,0px)) 10px 7px!important}
+#sp415b-nav .sp-test,#sp415b-session,#sp-r4-nextbar{display:none!important}
+#sp415b-nav .sp-r4-brand{font-size:17px!important;margin-bottom:5px!important}
+#sp415b-nav .sp-r4-brand small,#sp-r5-trial{color:#fff!important;background:#92362c;padding:4px 6px;border-radius:5px;font-size:12px!important;white-space:nowrap}
+#sp415b-nav #sp-r5-roles button,#sp415b-nav #sp-r5-roles a{min-height:46px!important;font-size:16px!important}
+html body.sp415b-active.safe-3step-home #sp415b-actions{display:none!important}
+html body.sp415b-active:not(.safe-3step-home) #sp-r5-roles,html body.sp415b-active:not(.safe-3step-home) #sp415b-nav .sp-r4-brand{display:none!important}
+#sp415b-actions{gap:6px!important;margin:0 auto!important}
+#sp415b-actions #sp415b-site{display:none!important}
+#sp-r5-stage{flex:1;min-width:0;color:white;font-size:15px;font-weight:850;line-height:1.25;overflow-wrap:anywhere}
+#sp415b-nav #sp415b-save,#sp415b-nav #sp415b-list{flex:0 0 auto;min-width:56px;min-height:44px;font-size:15px;padding:7px 10px}
+#sp415b-nav #sp415b-save:disabled{display:none!important}
+html body.sp415b-active.tbm-one-question.safe-3step-home.sp-r4-home>.shell>.compact-header{display:none!important}
+html body.sp415b-active.tbm-one-question.safe-3step-home.sp-r4-home>.shell{padding:12px 12px calc(16px + env(safe-area-inset-bottom,0px))!important;min-height:calc(100dvh - var(--sp415b-height))!important;box-sizing:border-box}
+#sp-r4-site-card{padding:12px 12px!important;margin-bottom:12px!important;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}
+#sp-r4-site-card .sp-r4-caption{grid-column:1;font-size:13px!important;margin:0 0 4px!important}
+#sp-r4-site-title{grid-column:1;font-size:18px!important;margin:0!important}
+#sp-r4-site-detail{grid-column:1;font-size:13px!important;margin:3px 0 0!important}
+#sp-r4-site-row{grid-column:2;grid-row:1 / span 3;flex-direction:column;gap:3px!important}
+#sp-r4-change{min-height:44px!important;min-width:64px;border:1px solid #c5d7e7!important;border-radius:8px;background:#eef4fb!important;text-decoration:none!important;font-size:15px!important}
+#sp-r4-site-state{font-size:12px!important}
+#sp-r4-progress{margin:0 0 10px!important}
+#sp-r4-progress-head{margin-bottom:5px!important;font-size:15px!important}
+body.safe-3step-home.sp-r4-home #mobilePrimary{gap:8px!important}
+body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item{min-height:70px!important;padding:9px 10px!important;grid-template-columns:42px minmax(0,1fr) 18px!important;gap:10px!important}
+body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item .step-icon{width:40px!important;height:40px!important}
+body.safe-3step-home.sp-r4-home #mobilePrimary .flow-copy strong{font-size:18px!important;line-height:1.35!important}
+body.safe-3step-home.sp-r4-home #mobilePrimary .flow-copy small{font-size:14px!important;line-height:1.35!important}
+#sp-r4-home-extra{margin-top:12px!important}
+#sp-r4-home-extra a,#sp-r4-home-extra button{font-size:14px!important;min-height:45px!important}
+/* A single compact header during actual entry; keep the original back handler. */
+html body.sp415b-active.safe-stage-open #safeStageBar{display:none!important}
+html body.sp415b-active.safe-stage-open #tbmWizard .tbm-top{position:static!important;top:auto!important;padding:10px 14px!important}
+html body.sp415b-active.safe-stage-open #tbmWizard .tbm-brand,
+html body.sp415b-active.safe-stage-open #tbmWizard .tbm-mini{display:none!important}
+@media(max-width:760px){
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-stage{padding-bottom:14px!important;min-height:0!important}
+  html body.sp415b-active.safe-stage-open #tbmWizard #tbmActions{position:static!important;inset:auto!important;transform:none!important;margin:0 auto!important;width:100%!important;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))!important;box-sizing:border-box}
+  html body.sp415b-active.safe-stage-permit #view-permit .permit-wizard-controls{position:static!important;inset:auto!important;padding-bottom:12px!important}
+  #tbmWizard input:not([type=checkbox]):not([type=radio]),#tbmWizard select,#tbmWizard textarea,#permitForm input:not([type=checkbox]):not([type=radio]),#permitForm select,#permitForm textarea{scroll-margin-top:12px;scroll-margin-bottom:16px;font-size:16px!important}
+}
+@media print{#sp415b-nav{display:none!important}}
+`;
+document.head.append(css);
+function sync(){
+ const b=document.body.classList;
+ const title=b.contains('safe-stage-permit')?'3. 작업허가서':b.contains('safe-stage-one')?'1. 작업개소':b.contains('safe-stage-two')?'2. 안전확인':'밀폐공간 SAFE PASS';
+ if(label.textContent!==title)label.textContent=title;
+ document.documentElement.style.setProperty('--sp415b-height',Math.ceil(nav.getBoundingClientRect().height)+'px');
+}
+new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
+if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(nav);
+window.addEventListener('resize',sync);
+sync();
+})();
+
+</script>
 </body>
 </html>
 
