@@ -3319,6 +3319,105 @@ sync();
 })();
 
 </script>
+<style id="sp-r6-compact-input">
+/* STEP 41-5B-R6: content-sized entry screens; no empty viewport-height spacer.
+   Keep the original navigation controls, sequential validation and safety notices. */
+@media screen and (max-width:760px){
+  html body.sp415b-active.tbm-one-question.safe-stage-open #tbmWizard{
+    height:auto!important;
+    min-height:0!important;
+  }
+  html body.sp415b-active.tbm-one-question.safe-stage-open #tbmWizard .tbm-shell{
+    display:block!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+  }
+  html body.sp415b-active.tbm-one-question.safe-stage-open #tbmWizard .tbm-stage{
+    display:block!important;
+    flex:0 0 auto!important;
+    height:auto!important;
+    min-height:0!important;
+    margin:0!important;
+    padding:14px 12px 10px!important;
+  }
+  html body.sp415b-active.tbm-one-question.safe-stage-open #tbmWizard .tbm-screen.active{
+    height:auto!important;
+    min-height:0!important;
+    margin:0!important;
+    padding-bottom:0!important;
+  }
+  html body.sp415b-active.safe-stage-open #tbmWizard #tbmActions{
+    position:static!important;
+    inset:auto!important;
+    transform:none!important;
+    width:100%!important;
+    margin:0!important;
+    padding:0 12px 16px!important;
+    border-top:0!important;
+    box-shadow:none!important;
+    box-sizing:border-box!important;
+  }
+  /* Stage 1 uses automatic progression on selection and its own completion button.
+     The original rules that hide general controls in stages 1 and 2-final still apply. */
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-question{
+    font-size:clamp(20px,5.5vw,24px)!important;
+    line-height:1.35!important;
+  }
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-help{
+    font-size:14px!important;
+    line-height:1.5!important;
+    margin:6px 0 12px!important;
+  }
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-results{
+    margin-top:8px!important;
+    gap:7px!important;
+  }
+  /* The home page already provides access to the same secondary tools. */
+  html body.sp415b-active.safe-stage-one #tbmMoreOpen{display:none!important}
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-btn,
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-stage1-complete,
+  html body.sp415b-active.safe-stage-open #tbmWizard .tbm-stage2-complete{
+    min-height:52px!important;
+    font-size:17px!important;
+  }
+  html body.sp415b-active.safe-stage-permit #view-permit .permit-form,
+  html body.sp415b-active.safe-stage-permit #view-permit #permitWizardTrack,
+  html body.sp415b-active.safe-stage-permit #view-permit .permit-wizard-slide.mobile-active{
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+  }
+  html body.sp415b-active.safe-stage-permit #view-permit .permit-wizard-slide.mobile-active{
+    padding-bottom:12px!important;
+  }
+  html body.sp415b-active.safe-stage-permit #view-permit .permit-wizard-controls{
+    position:static!important;
+    inset:auto!important;
+    transform:none!important;
+    height:auto!important;
+    min-height:0!important;
+    padding:0!important;
+    border:0!important;
+    background:transparent!important;
+    box-shadow:none!important;
+    gap:8px!important;
+  }
+  html body.sp415b-active.safe-stage-permit #view-permit .permit-wizard-controls button{
+    min-height:52px!important;
+    font-size:17px!important;
+    line-height:1.3!important;
+  }
+  html body.sp415b-active.safe-stage-open #tbmWizard input:not([type=checkbox]):not([type=radio]),
+  html body.sp415b-active.safe-stage-permit #permitForm input:not([type=checkbox]):not([type=radio]):not([type=hidden]),
+  html body.sp415b-active.safe-stage-permit #permitForm select,
+  html body.sp415b-active.safe-stage-permit #permitForm textarea{
+    font-size:16px!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+  }
+}
+</style>
 </body>
 </html>
 
