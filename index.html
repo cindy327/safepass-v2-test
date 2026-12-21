@@ -453,7 +453,7 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
       if(!body.classList.contains('safe-3step-home')){close();return}
       q('#sp-r3-loading').hidden=true;q('#sp-r3-role').hidden=false;
       q('#sp-r3-worker').focus({preventScroll:true});
-    },180);
+    },650);
   }}
   window.SafePassIntroR3={markLocalReady(){mark('local')}};
   function inspect(){
@@ -3150,6 +3150,92 @@ document.addEventListener("DOMContentLoaded",()=>{
     try{if(!gasMeasure.selected.length){check.value='';gasMeasure.meta.deviceCheck='';updateGas()}}catch(_){}
   });
   syncNav();
+})();
+
+</script>
+<script id="safepass-worker-home-r4">
+/* SAFE PASS STEP41-5B-R4 – test-only home reskin.
+   Existing buttons, disabled states, and handlers remain authoritative. */
+(()=>{
+  'use strict';
+  const q=(s,r=document)=>r.querySelector(s);
+  const home=q('#flowHomeCard'),list=q('#mobilePrimary'),nav=q('#sp415b-nav');
+  const btns=['homeSpaceBtn','homeCheckBtn','homePermitBtn'].map(id=>q('#'+id));
+  if(!home||!list||!nav||btns.some(b=>!b)||q('#sp-r4-site-card'))return;
+  const css=document.createElement('style');
+  css.textContent=
+    '#sp415b-nav .sp-r4-brand{max-width:900px;margin:0 auto 5px;display:flex;justify-content:space-between;align-items:center;color:#fff;font-weight:850;font-size:16px;line-height:1.25;gap:8px}#sp415b-nav .sp-r4-brand small{font-size:11px;color:#e3ecf7;white-space:nowrap}'+
+    'body.safe-3step-home.sp-r4-home #sp415b-session{display:none!important}body.safe-3step-home.sp-r4-home>.shell>.compact-header{display:none!important}'+
+    'body.tbm-one-question.safe-3step-home.sp-r4-home>.shell{background:#edf2f6!important;padding:12px 12px calc(95px + env(safe-area-inset-bottom,0px))!important;min-height:calc(100dvh - var(--sp415b-height))!important}'+
+    'body.safe-3step-home.sp-r4-home #flowHomeCard{background:transparent!important;color:#153654!important;border:0!important;box-shadow:none!important;overflow:visible!important;margin:0!important;padding:0!important;max-width:none!important}'+
+    'body.safe-3step-home.sp-r4-home #flowHomeCard .flow-home-head{display:none!important}'+
+    '#sp-r4-site-card{background:white;border:1px solid #e0e7ee;border-radius:14px;padding:15px 14px;margin:0 0 15px;box-shadow:0 2px 6px #18365408;color:#163451}#sp-r4-site-card .sp-r4-caption{color:#64788a;font-size:13px;margin:0 0 5px}#sp-r4-site-title{font-weight:850;font-size:clamp(18px,5vw,22px);overflow-wrap:anywhere;line-height:1.35;margin:0 0 9px;color:#142b44}#sp-r4-site-detail{color:#52677a;font-size:13px;margin:0 0 9px;overflow-wrap:anywhere}#sp-r4-site-detail:empty{display:none}#sp-r4-site-row{display:flex;align-items:center;justify-content:space-between;gap:10px}#sp-r4-site-state{background:#e9edf2;color:#435467;border-radius:8px;padding:5px 8px;font-size:12px;font-weight:800}#sp-r4-site-state[data-done=true]{background:#e6f5ec;color:#176d4b}#sp-r4-change{background:transparent;color:#17558b;border:0;padding:6px 9px;min-height:40px;font-weight:800;text-decoration:underline;cursor:pointer}'+
+    '#sp-r4-progress{color:#153654;margin:0 1px 12px}#sp-r4-progress-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:800;margin:0 0 8px}#sp-r4-count{font-weight:650;font-size:13px;color:#52677a}#sp-r4-track{height:6px;background:#d4e0eb;border-radius:99px;overflow:hidden}#sp-r4-fill{height:100%;width:0;background:#16805d;border-radius:99px}'+
+    'body.safe-3step-home.sp-r4-home #mobilePrimary{display:flex!important;flex-direction:column!important;gap:9px!important;margin:0!important;padding:0!important;background:transparent!important}'+
+    'body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item{display:grid!important;grid-template-columns:46px minmax(0,1fr) 20px!important;min-height:76px!important;gap:11px!important;margin:0!important;padding:11px!important;border:1px solid #e0e7ee!important;border-radius:12px!important;background:white!important;color:#153654!important;text-align:left!important;box-shadow:0 1px 4px #16345109!important;align-items:center!important}'+
+    'body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item .step-no{display:none!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item .step-icon{display:flex!important;align-items:center!important;justify-content:center!important;width:44px!important;height:44px!important;border-radius:11px!important;background:#e7eff7!important;color:#17558b!important;opacity:1!important;filter:none!important;margin:0!important}'+
+    'body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item.stage-done .step-icon{background:#e5f4ec!important;color:#16734e!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item.stage-danger{border-color:#ddaea9!important;background:#fff7f6!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item.stage-danger .step-icon{background:#fbe8e5!important;color:#a62828!important}'+
+    'body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item .flow-copy strong{color:#153654!important;font-size:17px!important;line-height:1.3!important;font-weight:850!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-copy small{font-size:13px!important;color:#52677a!important;line-height:1.4!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item:disabled .flow-copy strong{color:#52677a!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item:disabled .step-icon{color:#627c92!important}'+
+    'body.safe-3step-home.sp-r4-home #mobilePrimary .flow-chevron{font-size:22px!important;line-height:1!important;color:#6d8295!important;display:flex!important;justify-content:center!important}body.safe-3step-home.sp-r4-home #mobilePrimary .flow-list-item.stage-done .flow-chevron{color:#16805d!important;font-size:21px!important}'+
+    '#sp-r4-home-extra{display:flex;gap:8px;margin:10px 0 0}#sp-r4-home-extra a,#sp-r4-home-extra button{flex:1;min-width:0;min-height:44px;border:1px solid #d8e3ed;border-radius:9px;background:white;color:#17558b;text-align:center;font-weight:750;font-size:13px;padding:10px 5px;text-decoration:none;display:flex;align-items:center;justify-content:center;box-sizing:border-box}'+
+    'body.safe-3step-home.sp-r4-home #flowHomeCard .safe-home-tools{display:none!important}#sp-r4-nextbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,520px);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:#fff;box-shadow:0 -2px 12px #15365412;z-index:92;box-sizing:border-box}#sp-r4-next{display:block;width:100%;min-height:54px;border:0;background:#17558b;color:#fff;font-size:17px;line-height:1.3;font-weight:850;border-radius:11px;padding:10px;cursor:pointer}#sp-r4-next:disabled{background:#8192a2;cursor:default}'+
+    'body:not(.safe-3step-home) #sp-r4-nextbar{display:none!important}@media print{#sp-r4-nextbar,#sp-r4-site-card,#sp-r4-progress,#sp-r4-home-extra,.sp-r4-brand{display:none!important}}';
+  document.head.append(css);
+  document.body.classList.add('sp-r4-home');
+  const brand=document.createElement('div');
+  brand.className='sp-r4-brand';brand.innerHTML='<span>밀폐공간 SAFE PASS</span><small>시험용</small>';
+  nav.prepend(brand);
+  // Site card is truthful: no sample site and no selected badge until the real stage is completed.
+  const siteCard=document.createElement('section');siteCard.id='sp-r4-site-card';
+  siteCard.innerHTML='<div class="sp-r4-caption">오늘의 작업개소</div><div id="sp-r4-site-title">작업개소를 선택하세요</div><div id="sp-r4-site-detail"></div><div id="sp-r4-site-row"><span id="sp-r4-site-state">미선택</span><button type="button" id="sp-r4-change">선택</button></div>';
+  const progress=document.createElement('div');progress.id='sp-r4-progress';
+  progress.innerHTML='<div id="sp-r4-progress-head"><span>작업 준비</span><span id="sp-r4-count">0/3 완료</span></div><div id="sp-r4-track" role="progressbar" aria-label="작업 준비 진행률" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><div id="sp-r4-fill"></div></div>';
+  list.before(siteCard,progress);
+  const extra=document.createElement('div');extra.id='sp-r4-home-extra';extra.innerHTML='<button type="button" id="sp-r4-more">기타 기능</button><a href="worker-v3.html" target="_blank" rel="noopener">작업자 세션 연결</a>';list.after(extra);
+  const bar=document.createElement('div');bar.id='sp-r4-nextbar';bar.innerHTML='<button type="button" id="sp-r4-next">작업개소 선택하기</button>';document.body.append(bar);
+  const icons=[
+    '<circle cx="12" cy="10" r="5"/><circle cx="12" cy="10" r="1.5"/><path d="M12 21c-3-2-7-6-7-11a7 7 0 1 1 14 0c0 5-4 9-7 11z"/>',
+    '<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m9 13 2 2 4-4"/>',
+    '<path d="M6 2h8l4 4v15H6z M14 2v5h4 M9 13l2 2 4-4"/>'
+  ];
+  const titles=['작업부서 및 개소 확인','작업 전 안전확인','작업허가서 및 승인'];
+  const readyText=['부서 · 개소 선택','교육 · 장비 · 가스측정','작성 · 서명 · 승인'];
+  const nextText=['작업개소 선택하기','작업 전 안전확인 계속하기','작업허가서 작성 계속하기'];
+  const cards=btns.map((b,i)=>{
+    const icon=q('.step-icon',b),title=q('.flow-copy strong',b),legacy=q('.flow-copy small',b);
+    icon.innerHTML='<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[i]+'</svg>';
+    title.textContent=titles[i];legacy.style.setProperty('display','none','important');
+    const sub=document.createElement('small');sub.className='sp-r4-status';legacy.after(sub);
+    return {b,sub,arrow:q('.flow-chevron',b)};
+  });
+  const put=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text};
+  function sync(){
+    const done=btns.map(b=>b.classList.contains('stage-done'));
+    let selected=null;try{selected=selectedSpace()}catch(_){}
+    const current=done[0]&&selected;
+    put(q('#sp-r4-site-title'),selected?.site||'작업개소를 선택하세요');
+    put(q('#sp-r4-site-detail'),selected?[selected.detailName,selected.manageNo].filter(Boolean).join(' · '):'');
+    put(q('#sp-r4-site-state'),current?'선택 완료':selected?'확인 필요':'미선택');
+    q('#sp-r4-site-state').dataset.done=String(!!current);
+    put(q('#sp-r4-change'),selected?'변경':'선택');
+    const count=done.filter(Boolean).length;
+    put(q('#sp-r4-count'),count+'/3 완료');q('#sp-r4-track').setAttribute('aria-valuenow',String(count));q('#sp-r4-fill').style.width=(count/3*100)+'%';
+    cards.forEach(({b,sub,arrow},i)=>{
+      const msg=b.classList.contains('stage-danger')?'미확인·부적정 항목 확인':done[i]?(i===0?'선택 완료':i===1?'작업 전 확인 완료':'시험 기록 확인 완료'):b.disabled?'이전 단계 완료 후 진행':readyText[i];
+      put(sub,msg);put(arrow,done[i]?'✓':b.disabled?'–':'›');
+    });
+    const i=btns.findIndex((b,n)=>!b.disabled&&!done[n]),next=q('#sp-r4-next');
+    next.disabled=i<0&&btns[2].disabled;
+    put(next,i<0?'작업허가서 다시 확인':nextText[i]);
+  }
+  q('#sp-r4-change').onclick=()=>{if(!btns[0].disabled)btns[0].click()};
+  q('#sp-r4-next').onclick=()=>{const i=btns.findIndex(b=>!b.disabled&&!b.classList.contains('stage-done'));const target=i<0?btns[2]:btns[i];if(!target.disabled)target.click()};
+  q('#sp-r4-more').onclick=()=>q('#safeHomeMoreBtn')?.click();
+  // Observe original state, not a parallel progress model.
+  const observer=new MutationObserver(sync);
+  btns.forEach(b=>observer.observe(b,{attributes:true,attributeFilter:['class','disabled'],childList:true,subtree:true,characterData:true}));
+  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
+  sync();
 })();
 
 </script>
