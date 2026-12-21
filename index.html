@@ -409,6 +409,7 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
 </style>
 </head>
 <body class="field-active simple-flow-home simple-flow-ui tbm-one-question">
+<script src="safepass-intro_STEP41-5B-R3.js"></script>
 <div id="safeToast" class="safe-toast" role="status" aria-live="polite"></div>
 <div id="bootSplash" role="status" aria-live="polite"><div class="boot-box"><div class="boot-mark"></div><div class="boot-title">KORAIL 밀폐 SAFE PASS</div><div class="boot-sub">현장 안전정보를 준비하고 있습니다.</div><div class="boot-fallback">잠시 후 자동으로 열립니다.</div></div></div>
 <div class="shell">
@@ -1900,7 +1901,16 @@ function refreshDeferred(){renderFieldOptions();stats();renderFilters();renderAl
 function hideBootSplash(){const b=document.getElementById("bootSplash");if(!b)return;b.classList.add("hide");setTimeout(()=>b.remove(),220)}
 /* 첫 화면은 내장 데이터로 즉시 그린 뒤, 저장 데이터/부가기능을 뒤에서 복원합니다. */
 refreshCritical();
-requestAnimationFrame(()=>{hideBootSplash();setTimeout(()=>{loadSafetyLocal();loadLocal();refreshCritical();refreshDeferred()},40)});
+requestAnimationFrame(()=>{
+    hideBootSplash();
+    setTimeout(()=>{
+        loadSafetyLocal();
+        loadLocal();
+        refreshCritical();
+        refreshDeferred();
+        window.SafePassIntroR3?.markLocalReady();
+    },40);
+});
 if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate:new Date().toISOString().slice(0,10)});importPermitFromHash()},140)};
 </script>
 
