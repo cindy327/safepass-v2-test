@@ -453,7 +453,7 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
       if(!body.classList.contains('safe-3step-home')){close();return}
       q('#sp-r3-loading').hidden=true;q('#sp-r3-role').hidden=false;
       q('#sp-r3-worker').focus({preventScroll:true});
-    },650);
+    },Math.max(250,2500-(Date.now()-start)));
   }}
   window.SafePassIntroR3={markLocalReady(){mark('local')}};
   function inspect(){
