@@ -1652,7 +1652,7 @@ async function kakaoReady(){
 function appBaseUrl(){return location.origin+location.pathname}
 async function createPermitShareRecord(target){
  if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 설정되지 않았습니다.");
- const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R13`}
+ const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R14`}
 }
 function safeToast(message,type="info"){let el=$("#safeToast");if(!el){el=document.createElement("div");el.id="safeToast";el.className="safe-toast";document.body.appendChild(el)}el.textContent=message;el.className=`safe-toast show ${type}`;clearTimeout(window.__safeToastTimer);window.__safeToastTimer=setTimeout(()=>{el.className="safe-toast"},3300)}
 async function copyShareLink(text){try{await navigator.clipboard.writeText(text);safeToast("✓ 공유 링크를 복사했습니다. 카카오톡 대화방에 붙여넣으세요.","good");return true}catch(e){safeToast("공유 링크 복사에 실패했습니다. 휴대전화의 공유 기능을 이용하세요.","warn");return false}}
@@ -2137,14 +2137,33 @@ requestAnimationFrame(()=>{
  function showStepAlert(step,state){const slide=$q(`.permit-wizard-slide[data-step="${step}"]`);if(!slide)return;let box=slide.querySelector('.permit-step-alert');if(!box){box=document.createElement('div');box.className='permit-step-alert';const prog=slide.querySelector('.permit-step-progress')||slide.querySelector('.permit-step-head');(prog||slide).insertAdjacentElement(prog?'afterend':'afterbegin',box)}box.innerHTML=`<strong>⚠ 다음 단계로 가기 전 확인</strong>${state.message||'필수항목을 확인해주세요.'}`;box.classList.add('show');setTimeout(()=>box.scrollIntoView({behavior:'smooth',block:'center'}),40)}
  function validatePermitStep(step,show=true){clearInvalid();const st=permitStepState(step);const pass=st.status==='done'||(step===3&&st.status==='warn');if(!pass&&show){markInvalid(st.fields||[]);showStepAlert(step,st)}return pass}
  function canAdvanceTo(target){if(target<=wizardIndex)return true;for(let s=wizardIndex;s<target;s++){if(!validatePermitStep(s,true))return false}return true}
- window.goPermitWizardStep=function(i,opts={}){const track=$q('#permitWizardTrack');if(!track)return;const slides=$$q('.permit-wizard-slide',track);if(!slides.length)return;const target=Math.max(0,Math.min(Number(i)||0,slides.length-1));if(!opts.force&&target>wizardIndex&&!canAdvanceTo(target)){updatePermitWizardStatus();return false}wizardIndex=target;wizardBusy=true;track.scrollTo({left:slides[wizardIndex].offsetLeft,behavior:opts.instant?'auto':'smooth'});$$q('.permit-wizard-tab').forEach((b,n)=>b.classList.toggle('active',n===wizardIndex));const prev=$q('#permitWizardPrev'),next=$q('#permitWizardNext');if(prev)prev.disabled=wizardIndex===0;if(next)next.textContent=wizardIndex===slides.length-1?'✓ 저장 / 공유 준비':'다음 →';updatePermitWizardStatus();setTimeout(()=>wizardBusy=false,380);return true};
+ let permitPageScrollToken=0;
+ function resetPermitPageTop(index,opts={}){
+   const token=++permitPageScrollToken;
+   if(opts.scrollTop===false)return;
+   const reset=()=>{
+     if(token!==permitPageScrollToken||wizardIndex!==index)return;
+     if(!$q('#view-permit')?.classList.contains('active')&&!document.body.classList.contains('safe-stage-permit'))return;
+     if(window.innerWidth<=760){
+       const root=document.scrollingElement;if(root)root.scrollTop=0;
+       try{window.scrollTo({top:0,left:0,behavior:'instant'})}catch(_){window.scrollTo(0,0)};
+     }else{
+       // Desktop retains its existing all-sections form; target the chosen section.
+       $$q('.permit-wizard-slide',$q('#permitWizardTrack'))[index]?.scrollIntoView({block:'start',behavior:'instant'});
+     }
+   };
+   // The mobile wrappers swap the visible card and move controls after this call.
+   // Repeat after paint, without any delayed scrolling that could interrupt new input.
+   reset();requestAnimationFrame(()=>requestAnimationFrame(reset));
+ }
+ window.goPermitWizardStep=function(i,opts={}){const track=$q('#permitWizardTrack');if(!track)return;const slides=$$q('.permit-wizard-slide',track);if(!slides.length)return;const target=Math.max(0,Math.min(Number(i)||0,slides.length-1));if(!opts.force&&target>wizardIndex&&!canAdvanceTo(target)){updatePermitWizardStatus();return false}const changed=target!==wizardIndex;wizardIndex=target;wizardBusy=true;track.scrollTo({left:slides[wizardIndex].offsetLeft,behavior:opts.instant?'auto':'smooth'});$$q('.permit-wizard-tab').forEach((b,n)=>b.classList.toggle('active',n===wizardIndex));const prev=$q('#permitWizardPrev'),next=$q('#permitWizardNext');if(prev)prev.disabled=wizardIndex===0;if(next)next.textContent=wizardIndex===slides.length-1?'✓ 저장 / 공유 준비':'다음 →';updatePermitWizardStatus();if(changed||opts.scrollTop===false)resetPermitPageTop(target,opts);setTimeout(()=>wizardBusy=false,380);return true};
  window.openSharedPermitStep=function(target){
    if(!['manage','coop'].includes(target))throw new Error('공유 요청 부서를 확인할 수 없습니다.');
    if(!$q('#permitWizardTrack'))throw new Error('작업허가서 화면을 열 수 없습니다.');
    let destination=4;
    for(let i=0;i<4;i++){if(!validatePermitStep(i,false)){destination=i;break;}}
    // Navigation backwards is allowed; forward still uses canAdvanceTo.
-   const moved=window.goPermitWizardStep(destination,{instant:true});
+   const moved=window.goPermitWizardStep(destination,{instant:true,scrollTop:false});
    if(moved!==true)throw new Error('작업허가서 단계 이동을 완료하지 못했습니다.');
    if(destination!==4){validatePermitStep(destination,true);return destination;}
    setTimeout(()=>{
@@ -2165,7 +2184,7 @@ requestAnimationFrame(()=>{
    $$q('[data-permit-step]',nav).forEach(b=>b.onclick=()=>goPermitWizardStep(Number(b.dataset.permitStep)));
    $q('#permitWizardPrev').onclick=()=>goPermitWizardStep(wizardIndex-1);
    $q('#permitWizardNext').onclick=()=>{if(wizardIndex>=4){const st=permitStepState(4);if(!st.work&&st.status==='block'){validatePermitStep(4,true);return}try{savePermit()}catch(e){};updatePermitWizardStatus();return}goPermitWizardStep(wizardIndex+1)};
-   let timer;track.addEventListener('scroll',()=>{if(wizardBusy)return;clearTimeout(timer);timer=setTimeout(()=>{const left=track.scrollLeft;let best=0,dist=Infinity;$$q('.permit-wizard-slide',track).forEach((el,i)=>{const d=Math.abs(el.offsetLeft-left);if(d<dist){dist=d;best=i}});if(best>wizardIndex&&!validatePermitStep(wizardIndex,true)){goPermitWizardStep(wizardIndex,{force:true});return}wizardIndex=best;$$q('.permit-wizard-tab').forEach((b,n)=>b.classList.toggle('active',n===best));updatePermitWizardStatus()},90)});
+   let timer;track.addEventListener('scroll',()=>{if(wizardBusy)return;clearTimeout(timer);timer=setTimeout(()=>{const left=track.scrollLeft;let best=0,dist=Infinity;$$q('.permit-wizard-slide',track).forEach((el,i)=>{const d=Math.abs(el.offsetLeft-left);if(d<dist){dist=d;best=i}});if(best>wizardIndex&&!validatePermitStep(wizardIndex,true)){goPermitWizardStep(wizardIndex,{force:true});return}const changed=best!==wizardIndex;wizardIndex=best;$$q('.permit-wizard-tab').forEach((b,n)=>b.classList.toggle('active',n===best));updatePermitWizardStatus();if(changed)resetPermitPageTop(best)},90)});
    form.addEventListener('input',()=>schedulePermitStatus(180),{passive:true});form.addEventListener('change',()=>schedulePermitStatus(30));
    updatePermitWizardStatus();
  }
@@ -2304,7 +2323,7 @@ requestAnimationFrame(()=>{
  const screen=n=>q(`[data-tbm-screen="${n}"]`);
  function sp(){return spaces.find(x=>x.id===Number(pickedSpaceId))||null}
  function clean(v){return String(v||'').toLowerCase().replace(/\s+/g,'').replace(/[()（）·ㆍ._\-]/g,'')}
- function show(n){step=Math.max(0,Math.min(TOTAL-1,n));qa('.tbm-screen').forEach((el,i)=>el.classList.toggle('active',i===step));q('#tbmProgressBar').style.width=`${((step+1)/TOTAL)*100}%`;q('#tbmStepCount').textContent=`${step+1} / ${TOTAL}`;renderActions();window.scrollTo(0,0)}
+ function show(n){step=Math.max(0,Math.min(TOTAL-1,n));qa('.tbm-screen').forEach((el,i)=>el.classList.toggle('active',i===step));q('#tbmProgressBar').style.width=`${((step+1)/TOTAL)*100}%`;q('#tbmStepCount').textContent=`${step+1} / ${TOTAL}`;renderActions();window.scrollTo({top:0,left:0,behavior:"instant"})}
  function renderActions(){const p=q('#tbmPrevBtn'),n=q('#tbmNextBtn');p.style.visibility=step===0?'hidden':'visible';n.className='tbm-btn primary';n.disabled=false;if(step===0){n.style.display='none'}else{n.style.display='block'}if(step===1||step===0)n.style.display='none';if(step===2)n.textContent='✓ 맞아요';else if(step===3)n.textContent='✓ 위험 확인';else if(step===4)n.textContent='✓ 영상 확인';else if(step===5)n.textContent='✓ 모두 준비됨';else if(step===6)n.textContent='✓ 모두 확인';else if(step===7){n.textContent='📝 작업허가서 작성';n.className='tbm-btn good'}else n.textContent='다음 →'}
  function groupSites(query){const n=clean(query);if(!n)return[];const map=new Map();spaces.forEach(s=>{const hay=clean([s.site,s.detailName,s.detailLocation,s.manageNo,s.manageDept,s.workDept].join(' '));if(!hay.includes(n))return;const key=s.site||s.detailLocation||s.manageNo;if(!map.has(key))map.set(key,{site:key,count:0,examples:[]});const g=map.get(key);g.count++;if(g.examples.length<2)g.examples.push(s.detailName)});return [...map.values()].sort((a,b)=>{const as=clean(a.site),bs=clean(b.site);const ae=as===n?0:as.startsWith(n)?1:2,be=bs===n?0:bs.startsWith(n)?1:2;return ae-be||a.site.localeCompare(b.site,'ko')}).slice(0,6)}
  function renderSiteResults(){const root=q('#tbmSiteResults'),v=q('#tbmSiteSearch').value.trim();if(v.length<1){root.innerHTML='<div class="tbm-empty">역·시설 이름을 입력하면 최대 6개만 보여드립니다.</div>';return}const rows=groupSites(v);root.innerHTML=rows.length?rows.map((r,i)=>`<button class="tbm-choice" type="button" data-tbm-site="${i}"><span><strong>${esc(r.site)}</strong><small>${r.count}개 밀폐공간${r.examples.length?' · '+esc(r.examples.join(' · ')):''}</small></span><span class="arr">›</span></button>`).join(''):`<div class="tbm-empty">검색 결과가 없습니다.<br>역명이나 시설명을 조금 짧게 입력해보세요.</div>`;qa('[data-tbm-site]',root).forEach((b,i)=>b.onclick=()=>{pickedSite=rows[i].site;renderSpaces();show(1)})}
@@ -3594,6 +3613,14 @@ sync();
 #manageApprovalCard.sp-r13-locked button:disabled{background:#dfe3e8!important;color:#5b6570!important;border-color:#c4cad1!important;cursor:not-allowed!important}
 }
 @media print{.sp-r13-lock-note{display:none!important}}
+</style>
+<style id="sp-r14-page-top">
+@media screen{
+#permitWizardTrack .permit-wizard-slide{scroll-margin-top:calc(var(--sp415b-height,60px) + 12px)}
+}
+@media screen and (max-width:760px){
+html:has(body.safe-stage-permit){overflow-anchor:none}
+}
 </style>
 </body>
 </html>
