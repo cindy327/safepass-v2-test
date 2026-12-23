@@ -762,7 +762,7 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
 <div class="permit-sign"><b>감시인</b><div class="permit-sign-grid"><input name="watcherTitle" placeholder="직책"><input name="watcherName" placeholder="성명"></div></div>
 <div class="permit-sign"><b>관련부서 협조 (필요시)</b><div class="permit-sign-grid"><input name="coopDept" placeholder="부서" aria-label="부서"><input name="coopTitle" placeholder="직책" aria-label="직책"><input name="coopName" placeholder="성명" aria-label="성명"></div></div>
 <div class="permit-sign"><b>최종허가자 · 작업부서(수급업체) 작업승인</b><div class="permit-sign-grid"><input name="workApproveDept" placeholder="부서" aria-label="부서"><input name="workApproveTitle" placeholder="직책" aria-label="직책"><input name="workApproveName" placeholder="성명" aria-label="성명"></div></div>
-<div class="permit-sign span2"><b>최종허가자 · 작업관리부서 밀폐공간 출입승인</b><div class="permit-sign-grid"><input name="manageApproveDept" placeholder="부서" aria-label="부서"><input name="manageApproveTitle" placeholder="직책" aria-label="직책"><input name="manageApproveName" placeholder="성명" aria-label="성명"></div></div>
+<div class="permit-sign span2" id="manageApproverFields"><b>최종허가자 · 작업관리부서 밀폐공간 출입승인</b><div class="sp-r13-lock-note" hidden>해당 없음 · 입력 및 서명 생략</div><div class="permit-sign-grid"><input name="manageApproveDept" placeholder="부서" aria-label="부서"><input name="manageApproveTitle" placeholder="직책" aria-label="직책"><input name="manageApproveName" placeholder="성명" aria-label="성명"></div></div>
 </div>
 <div class="approval-workflow" id="approvalWorkflow">
   <h3>✍️ 작업허가서 순차 승인</h3>
@@ -1486,7 +1486,7 @@ function normalizePermitRoleFields(raw={}){
    const title=prefix+'Title',name=prefix+'Name';
    if(Object.prototype.hasOwnProperty.call(result,title)||typeof result[name]!=='string')continue;
    const original=result[name].trim();
-   for(const role of roles){
+   for(const role of (prefix==='coop'?[...roles,'역장','부역장','역무팀장']:roles)){
      if(!original.startsWith(role))continue;
      const rest=original.slice(role.length);
      if(!/^[\s/·:：-]+/.test(rest))continue;
@@ -1627,11 +1627,22 @@ $("#gasAddRoundBtn")?.addEventListener("click",archiveGasRoundAndReset);
 
 const signPads={};
 function signKey(role){return role+"SignJson"}function signAtKey(role){return role+"SignAt"}
-function setupSignPad(role){const canvas=$("#"+role+"SignCanvas"),hidden=$("#"+signKey(role));if(!canvas||!hidden)return;const ctx=canvas.getContext("2d");ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=3;ctx.strokeStyle="#111";let drawing=false,current=null,paths=[];function redraw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#111";ctx.lineWidth=3;for(const p of paths){if(!p.length)continue;ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.stroke()}}function load(){try{paths=hidden.value?JSON.parse(hidden.value):[]}catch(e){paths=[]}redraw()}function pos(e){const r=canvas.getBoundingClientRect();return[(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height]}canvas.addEventListener("pointerdown",e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);drawing=true;current=[pos(e)];paths.push(current);redraw()});canvas.addEventListener("pointermove",e=>{if(!drawing)return;e.preventDefault();current.push(pos(e));redraw()});function end(e){if(!drawing)return;drawing=false;hidden.value=JSON.stringify(paths);const at=$("#"+signAtKey(role));if(at&&!at.value)at.value=new Date().toISOString();renderApprovalWorkflow()}canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);signPads[role]={load,clear(){paths=[];hidden.value="";const at=$("#"+signAtKey(role));if(at)at.value="";redraw();renderApprovalWorkflow()},has(){return paths.some(p=>p.length>1)}};load()}
-["work","manage","coop"].forEach(setupSignPad);$$('[data-clear-sign]').forEach(b=>b.onclick=()=>signPads[b.dataset.clearSign]?.clear());
+function setupSignPad(role){const canvas=$("#"+role+"SignCanvas"),hidden=$("#"+signKey(role));if(!canvas||!hidden)return;const ctx=canvas.getContext("2d");ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=3;ctx.strokeStyle="#111";let drawing=false,current=null,paths=[];function redraw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#111";ctx.lineWidth=3;for(const p of paths){if(!p.length)continue;ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.stroke()}}function load(){try{paths=hidden.value?JSON.parse(hidden.value):[]}catch(e){paths=[]}redraw()}function pos(e){const r=canvas.getBoundingClientRect();return[(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height]}canvas.addEventListener("pointerdown",e=>{if(isApprovalRoleSkipped(role))return;e.preventDefault();canvas.setPointerCapture(e.pointerId);drawing=true;current=[pos(e)];paths.push(current);redraw()});canvas.addEventListener("pointermove",e=>{if(!drawing)return;e.preventDefault();current.push(pos(e));redraw()});function end(e){if(!drawing)return;drawing=false;hidden.value=JSON.stringify(paths);const at=$("#"+signAtKey(role));if(at&&!at.value)at.value=new Date().toISOString();renderApprovalWorkflow()}canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);signPads[role]={load,clear(){paths=[];hidden.value="";const at=$("#"+signAtKey(role));if(at)at.value="";redraw();renderApprovalWorkflow()},has(){return paths.some(p=>p.length>1)}};load()}
+["work","manage","coop"].forEach(setupSignPad);$$('[data-clear-sign]').forEach(b=>b.onclick=()=>{if(!isApprovalRoleSkipped(b.dataset.clearSign))signPads[b.dataset.clearSign]?.clear()});
 function hasSign(role){const h=$("#"+signKey(role));if(!h?.value)return false;try{return(JSON.parse(h.value)||[]).some(p=>p.length>1)}catch(e){return false}}
 function currentPermitContext(){const s=spaces.find(x=>x.id===Number(permitSelectedId));return s?{s,ctx:workContextFor(s)}:null}
-function renderApprovalWorkflow(){const pc=currentPermitContext(),final=$("#finalPermitApproved"),label=$("#finalPermitLabel");if(!pc){if(final){final.disabled=true;final.checked=false}return}const {s,ctx}=pc,skipManage=ctx.group==="korail"||!ctx.manageDept;$("#workApprovalDept").textContent=ctx.workDept;$("#manageApprovalDept").textContent=skipManage?"해당 없음 · 공사 사업소 직접작업":ctx.manageDept;$("#coopApprovalDept").textContent=ctx.coopDept;const w=hasSign("work"),m=skipManage||hasSign("manage"),c=hasSign("coop"),gasOK=gasOverallEval()==="ok";[["work",w],["manage",m],["coop",c]].forEach(([r,ok])=>{const card=$("#"+r+"ApprovalCard");if(card){card.classList.toggle("done",!!ok);card.classList.toggle("skip",r==="manage"&&skipManage)}const st=$("#"+r+"SignStatus");if(st)st.textContent=(r==="manage"&&skipManage)?"자동 생략":ok?"✓ 서명 완료":r==="work"?"손가락으로 서명":"공유 후 담당자 서명"});const bm=$("#shareToManageBtn"),bc=$("#shareToCoopBtn");if(bm){bm.hidden=skipManage;bm.disabled=!w}if(bc){bc.disabled=skipManage?!w:!hasSign("manage");bc.textContent=skipManage?"💬 협조부서에 바로 카카오톡 공유":"💬 협조부서에 카카오톡 공유"}const complete=w&&m&&c&&gasOK;if(final){final.disabled=!complete;if(!complete)final.checked=false}if(label)label.textContent=complete?"가스농도 측정과 필요한 승인·서명이 완료되었습니다. 최종 확인하세요.":`최종 확인 전 남은 항목: ${[!gasOK?"가스농도 적정 확인":"",!w?"작업부서 서명":"",!m?"작업관리부서 서명":"",!c?"협조부서 서명":""].filter(Boolean).join(" · ")}`;const stat=$("#approvalStatus");if(stat)stat.innerHTML=complete?"<b style='color:#11743f'>✅ 순차 승인 완료</b> · 최종 확인 후 저장하면 작업 전 신호등과 연동됩니다.":`현재: 작업부서 ${w?"✅":"⬜"} · 작업관리부서 ${skipManage?"➖ 생략":hasSign("manage")?"✅":"⬜"} · 협조부서 ${c?"✅":"⬜"} · 가스측정 ${gasOK?"✅":"⬜"}`}
+function isApprovalRoleSkipped(role,pc=currentPermitContext()){return role==="manage"&&!!pc&&(pc.ctx.group==="korail"||!pc.ctx.manageDept)}
+function syncFinalApproverLock(pc){
+ const locked=isApprovalRoleSkipped("manage",pc),fields=$("#manageApproverFields"),card=$("#manageApprovalCard");
+ if(fields){
+   fields.classList.toggle("sp-r13-locked",locked);
+   const note=fields.querySelector(".sp-r13-lock-note");if(note)note.hidden=!locked;
+   fields.querySelectorAll("input").forEach(el=>{el.readOnly=locked;el.setAttribute("aria-disabled",String(locked));if(locked)el.setAttribute("tabindex","-1");else el.removeAttribute("tabindex")});
+   fields.querySelectorAll(".sp415b-role button").forEach(b=>{b.disabled=locked});
+ }
+ if(card){card.classList.toggle("sp-r13-locked",locked);card.querySelectorAll("button").forEach(b=>{b.disabled=locked;if(b.classList.contains("signature-open-btn"))b.textContent=locked?"해당 없음 · 서명 생략":hasSign("manage")?"✓ 서명 완료 · 다시 서명":"✍ 크게 서명하기"});}
+}
+function renderApprovalWorkflow(){const pc=currentPermitContext();syncFinalApproverLock(pc);const final=$("#finalPermitApproved"),label=$("#finalPermitLabel");if(!pc){if(final){final.disabled=true;final.checked=false}return}const {s,ctx}=pc,skipManage=ctx.group==="korail"||!ctx.manageDept;$("#workApprovalDept").textContent=ctx.workDept;$("#manageApprovalDept").textContent=skipManage?"해당 없음 · 공사 사업소 직접작업":ctx.manageDept;$("#coopApprovalDept").textContent=ctx.coopDept;const w=hasSign("work"),m=skipManage||hasSign("manage"),c=hasSign("coop"),gasOK=gasOverallEval()==="ok";[["work",w],["manage",m],["coop",c]].forEach(([r,ok])=>{const card=$("#"+r+"ApprovalCard");if(card){card.classList.toggle("done",!!ok);card.classList.toggle("skip",r==="manage"&&skipManage)}const st=$("#"+r+"SignStatus");if(st)st.textContent=(r==="manage"&&skipManage)?"자동 생략":ok?"✓ 서명 완료":r==="work"?"손가락으로 서명":"공유 후 담당자 서명"});const bm=$("#shareToManageBtn"),bc=$("#shareToCoopBtn");if(bm){bm.hidden=skipManage;bm.disabled=!w}if(bc){bc.disabled=skipManage?!w:!hasSign("manage");bc.textContent=skipManage?"💬 협조부서에 바로 카카오톡 공유":"💬 협조부서에 카카오톡 공유"}const complete=w&&m&&c&&gasOK;if(final){final.disabled=!complete;if(!complete)final.checked=false}if(label)label.textContent=complete?"가스농도 측정과 필요한 승인·서명이 완료되었습니다. 최종 확인하세요.":`최종 확인 전 남은 항목: ${[!gasOK?"가스농도 적정 확인":"",!w?"작업부서 서명":"",!m?"작업관리부서 서명":"",!c?"협조부서 서명":""].filter(Boolean).join(" · ")}`;const stat=$("#approvalStatus");if(stat)stat.innerHTML=complete?"<b style='color:#11743f'>✅ 순차 승인 완료</b> · 최종 확인 후 저장하면 작업 전 신호등과 연동됩니다.":`현재: 작업부서 ${w?"✅":"⬜"} · 작업관리부서 ${skipManage?"➖ 생략":hasSign("manage")?"✅":"⬜"} · 협조부서 ${c?"✅":"⬜"} · 가스측정 ${gasOK?"✅":"⬜"}`}
 function b64urlEncode(str){const bytes=new TextEncoder().encode(str);let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
 function b64urlDecode(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const bin=atob(s),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return new TextDecoder().decode(bytes)}
 function permitSharePayload(target){const pc=currentPermitContext();if(!pc)return null;syncGasHidden();return{v:1,target,spaceId:pc.s.id,manageNo:pc.s.manageNo,workerGroup:step1WorkerGroup||fieldWorkerGroup,workDept:step1WorkDept||fieldWorkDept,form:formObject(),sentAt:new Date().toISOString()}}
@@ -1641,7 +1652,7 @@ async function kakaoReady(){
 function appBaseUrl(){return location.origin+location.pathname}
 async function createPermitShareRecord(target){
  if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 설정되지 않았습니다.");
- const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R12`}
+ const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R13`}
 }
 function safeToast(message,type="info"){let el=$("#safeToast");if(!el){el=document.createElement("div");el.id="safeToast";el.className="safe-toast";document.body.appendChild(el)}el.textContent=message;el.className=`safe-toast show ${type}`;clearTimeout(window.__safeToastTimer);window.__safeToastTimer=setTimeout(()=>{el.className="safe-toast"},3300)}
 async function copyShareLink(text){try{await navigator.clipboard.writeText(text);safeToast("✓ 공유 링크를 복사했습니다. 카카오톡 대화방에 붙여넣으세요.","good");return true}catch(e){safeToast("공유 링크 복사에 실패했습니다. 휴대전화의 공유 기능을 이용하세요.","warn");return false}}
@@ -2163,12 +2174,12 @@ requestAnimationFrame(()=>{
  function drawPaths(){const c=sigContext();if(!c)return;c.clearRect(0,0,bigCanvas.width,bigCanvas.height);sigPaths.forEach(p=>{if(!p?.length)return;c.beginPath();c.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)c.lineTo(p[i][0],p[i][1]);c.stroke()})}
  function compactSigPaths(paths,maxPts=140){return (Array.isArray(paths)?paths:[]).map(p=>{if(!Array.isArray(p)||p.length<=maxPts)return Array.isArray(p)?p.map(pt=>[pt[0],pt[1]]):[];const step=Math.ceil(p.length/maxPts),out=[];for(let i=0;i<p.length;i+=step)out.push([p[i][0],p[i][1]]);const last=p[p.length-1];if(out.length&&last&&(out[out.length-1][0]!==last[0]||out[out.length-1][1]!==last[1]))out.push([last[0],last[1]]);return out})}
  function modalPos(e){const r=bigCanvas.getBoundingClientRect();return[(e.clientX-r.left)*bigCanvas.width/r.width,(e.clientY-r.top)*bigCanvas.height/r.height]}
- function openSig(target,title,paths){sigTarget=target;sigPaths=compactSigPaths(paths||[]);$q('#signatureModalTitle').textContent=title||'서명';modal.classList.add('open');modal.setAttribute('aria-hidden','false');requestAnimationFrame(drawPaths)}
+ function openSig(target,title,paths){if(target?.kind==='approval'&&isApprovalRoleSkipped(target.role))return;sigTarget=target;sigPaths=compactSigPaths(paths||[]);$q('#signatureModalTitle').textContent=title||'서명';modal.classList.add('open');modal.setAttribute('aria-hidden','false');requestAnimationFrame(drawPaths)}
  function closeSig(){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');drawing=false;currentPath=null;sigTarget=null}
  bigCanvas?.addEventListener('pointerdown',e=>{e.preventDefault();try{bigCanvas.setPointerCapture(e.pointerId)}catch(_){}drawing=true;const p=modalPos(e);currentPath=[p];sigPaths.push(currentPath)});bigCanvas?.addEventListener('pointermove',e=>{if(!drawing||!currentPath)return;e.preventDefault();const p=modalPos(e),prev=currentPath[currentPath.length-1];const dx=p[0]-prev[0],dy=p[1]-prev[1];if(dx*dx+dy*dy<16)return;currentPath.push(p);const c=sigContext();if(!c)return;c.beginPath();c.moveTo(prev[0],prev[1]);c.lineTo(p[0],p[1]);c.stroke()});['pointerup','pointercancel'].forEach(ev=>bigCanvas?.addEventListener(ev,()=>{drawing=false;currentPath=null}));$q('#signatureModalClear')?.addEventListener('click',()=>{drawing=false;currentPath=null;sigPaths=[];drawPaths()});$q('#signatureModalCancel')?.addEventListener('click',closeSig);
- $q('#signatureModalSave')?.addEventListener('click',()=>{if(!sigPaths.some(p=>p.length>1)){alert('서명을 입력해주세요.');return}const savedPaths=compactSigPaths(sigPaths);if(sigTarget?.kind==='approval'){const role=sigTarget.role,hidden=$q('#'+role+'SignJson'),at=$q('#'+role+'SignAt');if(hidden)hidden.value=JSON.stringify(savedPaths);if(at)at.value=new Date().toISOString();try{signPads[role]?.load();renderApprovalWorkflow()}catch(e){};refreshApprovalSignButtons()}if(sigTarget?.kind==='worker'){const{type,index}=sigTarget,rec=workerSigns?.[type]?.[index];if(rec){rec.paths=savedPaths;rec.signedAt=new Date().toISOString();rec.source='';syncWorkerSignsHidden();renderWorkerSigns(type);if(type==='entry')renderEntryCopyPicker()}}closeSig();schedulePermitStatus(20)});modal?.addEventListener('click',e=>{if(e.target===modal)closeSig()});
+ $q('#signatureModalSave')?.addEventListener('click',()=>{if(!sigPaths.some(p=>p.length>1)){alert('서명을 입력해주세요.');return}const savedPaths=compactSigPaths(sigPaths);if(sigTarget?.kind==='approval'){const role=sigTarget.role;if(isApprovalRoleSkipped(role)){closeSig();return}const hidden=$q('#'+role+'SignJson'),at=$q('#'+role+'SignAt');if(hidden)hidden.value=JSON.stringify(savedPaths);if(at)at.value=new Date().toISOString();try{signPads[role]?.load();renderApprovalWorkflow()}catch(e){};refreshApprovalSignButtons()}if(sigTarget?.kind==='worker'){const{type,index}=sigTarget,rec=workerSigns?.[type]?.[index];if(rec){rec.paths=savedPaths;rec.signedAt=new Date().toISOString();rec.source='';syncWorkerSignsHidden();renderWorkerSigns(type);if(type==='entry')renderEntryCopyPicker()}}closeSig();schedulePermitStatus(20)});modal?.addEventListener('click',e=>{if(e.target===modal)closeSig()});
  function approvalPaths(role){try{return JSON.parse($q('#'+role+'SignJson')?.value||'[]')}catch(e){return[]}}
- function refreshApprovalSignButtons(){['work','manage','coop'].forEach(role=>{const card=$q('#'+role+'ApprovalCard');if(!card)return;let btn=card.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';card.querySelector('.sign-pad')?.appendChild(btn)}const signed=approvalPaths(role).some(p=>p?.length>1);btn.textContent=signed?'✓ 서명 완료 · 다시 서명':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'approval',role},role==='work'?'작업부서 담당자 서명':role==='manage'?'작업관리부서 승인 서명':'협조부서 확인 서명',approvalPaths(role))})}
+ function refreshApprovalSignButtons(){['work','manage','coop'].forEach(role=>{const card=$q('#'+role+'ApprovalCard');if(!card)return;let btn=card.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';card.querySelector('.sign-pad')?.appendChild(btn)}const signed=approvalPaths(role).some(p=>p?.length>1);btn.disabled=isApprovalRoleSkipped(role);btn.textContent=btn.disabled?'해당 없음 · 서명 생략':signed?'✓ 서명 완료 · 다시 서명':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'approval',role},role==='work'?'작업부서 담당자 서명':role==='manage'?'작업관리부서 승인 서명':'협조부서 확인 서명',approvalPaths(role))})}
  function attachWorkerPopupButton(type,i){
    const canvas=$q('#'+type+'WorkerCanvas'+i),rec=(typeof workerSigns!=="undefined"?workerSigns?.[type]?.[i]:null);if(!canvas||!rec)return;const pad=canvas.closest('.worker-mini-pad');if(!pad)return;let btn=pad.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';pad.appendChild(btn)}const linked=type==='exit'&&rec.source==='entry';btn.disabled=linked;btn.textContent=linked?'✓ 입장 서명 사용':workerSignedLocal(rec)?'✓ 서명 완료 · 다시 서명':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'worker',type,index:i},`${workerLabel(type)} 작업자 ${i+1} 서명`,rec.paths||[])
  }
@@ -3094,9 +3105,10 @@ document.addEventListener("DOMContentLoaded",()=>{
     const input=q('[name="'+name+'"]',form);
     if (!input || q('[data-sp415b-role="'+name+'"]')) return;
     const row=document.createElement('div');row.className='sp415b-role';row.dataset.sp415bRole=name;
-    for(const role of roles){
+    for(const role of (name==='coopTitle'?[...roles,'역장','부역장','역무팀장']:roles)){
       const b=document.createElement('button');b.type='button';b.textContent=role;
       b.onclick=()=>{
+        if(input.readOnly||input.disabled||b.disabled)return;
         input.value=role;
         input.dispatchEvent(new Event('input',{bubbles:true}));
         input.dispatchEvent(new Event('change',{bubbles:true}));
@@ -3108,6 +3120,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     input.after(row);input.addEventListener('input',sync);input.addEventListener('change',sync);sync();
   }
   ['appTitle','supervisorTitle','watcherTitle','coopTitle','workApproveTitle','manageApproveTitle'].forEach(addRole);
+  syncFinalApproverLock(currentPermitContext());
 
   // Only suggest existing equipment inventory. Catalog models are not actual serial/inspection records.
   const device=q('#gasDevice'), oldCheck=q('#gasDeviceCheck');
@@ -3158,7 +3171,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         const input=q('[name="'+row.dataset.sp415bRole+'"]',form);
         if(input)qa('button',row).forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===input.value)));
       });
-      syncNav();syncDeviceLabel();
+      syncNav();syncDeviceLabel();syncFinalApproverLock(currentPermitContext());
       return result;
     };
   }
@@ -3568,6 +3581,19 @@ sync();
 #gasPermitBox .sp-r12-copy-tools small,#gasPermitBox .sp-r12-batch-tools small{font-size:13px!important;line-height:1.5!important}
 }
 @media print{.sp-r12-copy-tools,.sp-r12-batch-tools{display:none!important}}
+</style>
+<style id="sp-r13-approver-lock">
+@media screen{
+#permitForm #manageApproverFields.sp-r13-locked{background:#e5e7eb!important;color:#52606c!important;border-color:#c2c7ce!important}
+#permitForm #manageApproverFields.sp-r13-locked input{background:#dfe3e8!important;color:#5b6570!important;border-color:#c4cad1!important;cursor:not-allowed!important;pointer-events:none!important}
+#permitForm #manageApproverFields.sp-r13-locked input::placeholder{color:#68737e!important}
+#permitForm #manageApproverFields.sp-r13-locked .sp415b-role>button:disabled{background:#dfe3e8!important;color:#5b6570!important;border-color:#c4cad1!important;opacity:1!important;cursor:not-allowed!important}
+#permitForm .sp-r13-lock-note{font-size:14px;font-weight:750;color:#52606c;margin:6px 0 8px}
+#permitForm .sp-r13-lock-note[hidden]{display:none!important}
+#manageApprovalCard.sp-r13-locked .sign-pad canvas{pointer-events:none!important;background:#e5e7eb!important}
+#manageApprovalCard.sp-r13-locked button:disabled{background:#dfe3e8!important;color:#5b6570!important;border-color:#c4cad1!important;cursor:not-allowed!important}
+}
+@media print{.sp-r13-lock-note{display:none!important}}
 </style>
 </body>
 </html>
