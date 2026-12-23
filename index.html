@@ -1624,7 +1624,7 @@ async function kakaoReady(){
 function appBaseUrl(){return location.origin+location.pathname}
 async function createPermitShareRecord(target){
  if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 설정되지 않았습니다.");
- const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}`}
+ const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R10`}
 }
 function safeToast(message,type="info"){let el=$("#safeToast");if(!el){el=document.createElement("div");el.id="safeToast";el.className="safe-toast";document.body.appendChild(el)}el.textContent=message;el.className=`safe-toast show ${type}`;clearTimeout(window.__safeToastTimer);window.__safeToastTimer=setTimeout(()=>{el.className="safe-toast"},3300)}
 async function copyShareLink(text){try{await navigator.clipboard.writeText(text);safeToast("✓ 공유 링크를 복사했습니다. 카카오톡 대화방에 붙여넣으세요.","good");return true}catch(e){safeToast("공유 링크 복사에 실패했습니다. 휴대전화의 공유 기능을 이용하세요.","warn");return false}}
@@ -1641,10 +1641,76 @@ $("#shareToManageBtn")?.addEventListener("click",()=>sharePermitTo("manage"));$(
 function loadSignPadsFromHidden(){["work","manage","coop"].forEach(r=>signPads[r]?.load());renderApprovalWorkflow()}
 function loadGasFromPermitObject(o={}){gasRounds=parseGasRounds(o.gasRoundsJson||$("#gasRoundsJson")?.value||"");gasMeasure=parseGasMeasure(o.gasMeasureJson||$("#gasMeasureJson")?.value||"");renderGasMeasure();renderGasRoundHistory();syncGasToSignal()}
 async function applySharedPermitPayload(payload){
- const s=spaces.find(x=>x.id===Number(payload.spaceId))||spaces.find(x=>x.manageNo===payload.manageNo);if(!s)throw new Error("해당 작업개소를 찾을 수 없습니다.");setWorkerContextForSpace(s,payload.workerGroup,payload.workDept);fieldSelectedId=selectedId=permitSelectedId=s.id;permitForms[permitKey(s)]=payload.form||{};localStorage.setItem(PERMIT_KEY,JSON.stringify(permitForms));$("#permitSpaceSearch").value=`${s.site} · ${s.detailName} · ${s.manageNo}`;fillPermit(payload.form||{});loadGasFromPermitObject(payload.form||{});loadSignPadsFromHidden();showView("permit");const ctx=workContextFor(s),b=$("#shareImportBanner");if(b){b.classList.add("show");b.innerHTML=payload.target==="manage"?`💬 <b>작업관리부서 서명 요청</b> · ${esc(ctx.workDept)}에서 공유한 허가서입니다. 내용·가스측정 결과를 확인한 뒤 승인·서명 단계로 이동하세요.`:`💬 <b>협조부서 서명 요청</b> · 앞선 승인내용을 확인한 뒤 최종 승인·서명 단계로 이동하세요.`}$("#permitSideStatus").innerHTML=`공유 허가서 불러옴 · <b>${esc(s.site)} · ${esc(s.manageNo)}</b>`;setTimeout(()=>{if(window.goPermitWizardStep)window.goPermitWizardStep(4);$("#approvalWorkflow")?.scrollIntoView({behavior:"smooth",block:"start"})},280)
+ if(!payload||!['manage','coop'].includes(payload.target)||!payload.form||typeof payload.form!=='object'||Array.isArray(payload.form))throw new Error("공유 허가서 형식이 올바르지 않습니다.");
+ const matches=payload.manageNo?spaces.filter(x=>String(x.manageNo)===String(payload.manageNo)):spaces.filter(x=>x.id===Number(payload.spaceId));
+ if(matches.length!==1)throw new Error("해당 작업개소를 정확히 찾을 수 없습니다.");
+ const s=matches[0];
+ setWorkerContextForSpace(s,payload.workerGroup,payload.workDept);
+ fieldSelectedId=selectedId=permitSelectedId=s.id;
+ permitForms[permitKey(s)]=payload.form;
+ localStorage.setItem(PERMIT_KEY,JSON.stringify(permitForms));
+ $("#permitSpaceSearch").value=`${s.site} · ${s.detailName} · ${s.manageNo}`;
+ fillPermit(payload.form);loadGasFromPermitObject(payload.form);loadSignPadsFromHidden();
+ // Enter the existing permit view; do not mark TBM stages or approvals as complete.
+ document.body.classList.remove('safe-3step-home','safe-stage-open','safe-stage-one','safe-stage-two','safe-stage2-final','tbm-old-open','show-ai-brief');
+ document.body.classList.add('tbm-permit-open','safe-stage-permit');
+ showView("permit");
+ window.ensurePermitMobileEnhancements?.();
+ const ctx=workContextFor(s),banner=$("#shareImportBanner");
+ if(banner){
+   banner.classList.add("show");
+   banner.innerHTML=payload.target==="manage"?`💬 <b>작업관리부서 서명 요청</b> · ${esc(ctx.workDept)}에서 공유한 허가서입니다. 내용과 측정·안전조치 기록을 확인하세요.`:`💬 <b>협조부서 서명 요청</b> · 선행 승인 및 측정·안전조치 기록을 확인하세요.`;
+ }
+ $("#permitSideStatus").innerHTML=`공유 허가서 불러옴 · <b>${esc(s.site)} · ${esc(s.manageNo)}</b>`;
+ if(typeof window.openSharedPermitStep!=='function')throw new Error("승인 화면을 초기화하지 못했습니다. 다시 시도해주세요.");
+ window.openSharedPermitStep(payload.target);
+}
+function hasSharedPermitLink(){
+ return new URLSearchParams(location.search).has("permitShare")||location.hash.startsWith("#permit=");
+}
+let sharedPermitImportBusy=false;
+function sharedPermitStatus(message,error=false){
+ let box=document.getElementById('sp-shared-route-status');
+ if(!box){box=document.createElement('section');box.id='sp-shared-route-status';box.setAttribute('role','status');document.body.appendChild(box);}
+ box.replaceChildren();
+ const panel=document.createElement('div');panel.className='sp-shared-route-panel';
+ const title=document.createElement('h2');title.textContent=error?'공유 허가서를 열 수 없습니다':'공유 허가서 불러오는 중';
+ const text=document.createElement('p');text.textContent=message;panel.append(title,text);
+ if(error){
+  const retry=document.createElement('button');retry.type='button';retry.textContent='다시 시도';retry.onclick=()=>importPermitFromHash();
+  const close=document.createElement('button');close.type='button';close.textContent='홈 화면으로';close.onclick=()=>location.assign(location.origin+location.pathname);
+  panel.append(retry,close);
+ }
+ box.append(panel);
+ return box;
 }
 async function importPermitFromHash(){
- try{const params=new URLSearchParams(location.search);const shareId=params.get("permitShare");if(shareId){if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 없습니다.");const res=await fetch(`${SAFE_AI_ENDPOINT.replace(/\/$/,"")}/permit-share?id=${encodeURIComponent(shareId)}`);const d=await res.json().catch(()=>({}));if(!res.ok||!d?.payload)throw new Error(d?.error||"공유 허가서를 찾을 수 없습니다.");await applySharedPermitPayload(d.payload);return}if(location.hash.startsWith("#permit=")){const payload=JSON.parse(b64urlDecode(location.hash.slice(8)));await applySharedPermitPayload(payload)}}catch(e){console.error(e);alert("공유된 작업허가서를 불러오지 못했습니다: "+e.message)}
+ if(!hasSharedPermitLink()||sharedPermitImportBusy)return;
+ sharedPermitImportBusy=true;
+ const status=sharedPermitStatus("공유된 시험용 문서와 요청 부서를 확인하고 있습니다.");
+ try{
+  const params=new URLSearchParams(location.search);
+  let payload;
+  if(params.has("permitShare")){
+   const shareId=params.get("permitShare");
+   if(!shareId)throw new Error("공유 링크가 불완전합니다. 원본 링크를 다시 받아주세요.");
+   if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 없습니다.");
+   const res=await fetch(`${SAFE_AI_ENDPOINT.replace(/\/$/,"")}/permit-share?id=${encodeURIComponent(shareId)}`,{cache:"no-store"});
+   const d=await res.json().catch(()=>({}));
+   if(!res.ok||!d?.payload)throw new Error("공유 문서를 조회하지 못했습니다. 링크 또는 서버 연결을 확인하세요.");
+   payload=d.payload;
+  }else{
+   payload=JSON.parse(b64urlDecode(location.hash.slice(8)));
+  }
+  await applySharedPermitPayload(payload);
+  status.remove();
+ }catch(e){console.error("공유 허가서 불러오기 실패");sharedPermitStatus(e.message||"공유 링크 또는 서버 연결을 확인하세요.",true);}
+ finally{sharedPermitImportBusy=false;}
+}
+function startSharedPermitImport(){
+ if(!hasSharedPermitLink())return;
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>importPermitFromHash(),{once:true});
+ else importPermitFromHash();
 }
 
 function fmtPrintDate(v){if(!v)return"";return String(v).replace("T"," ")}
@@ -1956,9 +2022,10 @@ requestAnimationFrame(()=>{
         refreshCritical();
         refreshDeferred();
         window.SafePassIntroR3?.markLocalReady();
+        startSharedPermitImport();
     },40);
 });
-if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate:new Date().toISOString().slice(0,10)});importPermitFromHash()},140)};
+
 </script>
 
 <div class="signature-modal" id="signatureModal" aria-hidden="true">
@@ -2008,7 +2075,7 @@ if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate
      let evalState='wait';try{evalState=gasOverallEval()}catch(e){}
      if(meta.length)return {status:'block',label:`정보 ${meta.length}건`,message:'측정자·측정일시·측정기·장비 이상유무를 먼저 입력하세요.',fields:meta};
      if(evalState==='bad')return {status:'block',label:'부적정',message:'가스 측정값에 부적정 지점이 있습니다. 작업을 진행하지 말고 환기·재측정 등 필요한 조치를 하세요.',fields:['#gasPermitBox']};
-     if(evalState!=='ok')return {status:'block',label:'측정 미완료',message:'서로 분산된 3개 이상 지점의 측정값을 입력하고, 사진 AI 인식값은 실제 계기판과 대조해 확인하세요.',fields:['#gasPermitBox']};
+     if(evalState!=='ok')return {status:'block',label:'측정 미완료',message:'서로 분산된 3개 이상 지점의 측정값을 입력하고, 복사값 등 확인 대기 중인 수치는 실제 계기판과 대조해 확인하세요.',fields:['#gasPermitBox']};
      return {status:'done',label:'적정 확인',message:''};
    }
    if(step===2){
@@ -2043,6 +2110,23 @@ if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate
  function validatePermitStep(step,show=true){clearInvalid();const st=permitStepState(step);const pass=st.status==='done'||(step===3&&st.status==='warn');if(!pass&&show){markInvalid(st.fields||[]);showStepAlert(step,st)}return pass}
  function canAdvanceTo(target){if(target<=wizardIndex)return true;for(let s=wizardIndex;s<target;s++){if(!validatePermitStep(s,true))return false}return true}
  window.goPermitWizardStep=function(i,opts={}){const track=$q('#permitWizardTrack');if(!track)return;const slides=$$q('.permit-wizard-slide',track);if(!slides.length)return;const target=Math.max(0,Math.min(Number(i)||0,slides.length-1));if(!opts.force&&target>wizardIndex&&!canAdvanceTo(target)){updatePermitWizardStatus();return false}wizardIndex=target;wizardBusy=true;track.scrollTo({left:slides[wizardIndex].offsetLeft,behavior:opts.instant?'auto':'smooth'});$$q('.permit-wizard-tab').forEach((b,n)=>b.classList.toggle('active',n===wizardIndex));const prev=$q('#permitWizardPrev'),next=$q('#permitWizardNext');if(prev)prev.disabled=wizardIndex===0;if(next)next.textContent=wizardIndex===slides.length-1?'✓ 저장 / 공유 준비':'다음 →';updatePermitWizardStatus();setTimeout(()=>wizardBusy=false,380);return true};
+ window.openSharedPermitStep=function(target){
+   if(!['manage','coop'].includes(target))throw new Error('공유 요청 부서를 확인할 수 없습니다.');
+   if(!$q('#permitWizardTrack'))throw new Error('작업허가서 화면을 열 수 없습니다.');
+   let destination=4;
+   for(let i=0;i<4;i++){if(!validatePermitStep(i,false)){destination=i;break;}}
+   // Navigation backwards is allowed; forward still uses canAdvanceTo.
+   const moved=window.goPermitWizardStep(destination,{instant:true});
+   if(moved!==true)throw new Error('작업허가서 단계 이동을 완료하지 못했습니다.');
+   if(destination!==4){validatePermitStep(destination,true);return destination;}
+   setTimeout(()=>{
+     const current=$q('.permit-wizard-tab.active');
+     if(current?.dataset.permitStep!=='4')return;
+     const card=$q(target==='manage'?'#manageApprovalCard':'#coopApprovalCard');
+     if(card&&!card.classList.contains('skip'))card.scrollIntoView({behavior:'auto',block:'start'});
+   },180);
+   return destination;
+ };
  let permitStatusTimer=0;
  function schedulePermitStatus(delay=120){clearTimeout(permitStatusTimer);permitStatusTimer=setTimeout(()=>{try{updatePermitWizardStatus()}catch(e){}},delay)}
  window.schedulePermitStatus=schedulePermitStatus;
@@ -3418,6 +3502,17 @@ sync();
 .gas-camera-actions:empty{display:none!important}
 }
 @media print{#signatureModal{display:none!important}}
+</style>
+<style id="sp-r10-share-route">
+@media screen{
+#sp-shared-route-status{position:fixed!important;inset:0!important;z-index:12500!important;background:#102d4a;display:flex!important;align-items:center;justify-content:center;padding:20px;overflow:auto;color:#152e46}
+#sp-shared-route-status .sp-shared-route-panel{width:min(100%,420px);padding:22px;border-radius:16px;background:#fff;color:#152e46;text-align:center}
+#sp-shared-route-status h2{font-size:21px;line-height:1.4;margin:0 0 12px;color:#152e46}
+#sp-shared-route-status p{font-size:16px;line-height:1.5;color:#34495d;overflow-wrap:anywhere}
+#sp-shared-route-status button{display:block;width:100%;min-height:48px;margin-top:10px;border:0;border-radius:10px;background:#17558b;color:#fff;font-size:16px;font-weight:bold}
+#manageApprovalCard,#coopApprovalCard{scroll-margin-top:calc(var(--sp415b-height,60px) + 12px)}
+}
+@media print{#sp-shared-route-status{display:none!important}}
 </style>
 </body>
 </html>
