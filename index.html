@@ -760,9 +760,9 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
 <div class="permit-bottom">
 <div class="permit-sign"><b>작업관리감독자</b><div class="permit-sign-grid"><input name="supervisorTitle" placeholder="직책"><input name="supervisorName" placeholder="성명"></div></div>
 <div class="permit-sign"><b>감시인</b><div class="permit-sign-grid"><input name="watcherTitle" placeholder="직책"><input name="watcherName" placeholder="성명"></div></div>
-<div class="permit-sign"><b>관련부서 협조 (필요시)</b><div class="permit-sign-grid"><input name="coopDept" placeholder="부서"><input name="coopName" placeholder="직책 / 성명"></div></div>
-<div class="permit-sign"><b>최종허가자 · 작업부서(수급업체) 작업승인</b><div class="permit-sign-grid"><input name="workApproveDept" placeholder="부서"><input name="workApproveName" placeholder="직책 / 성명"></div></div>
-<div class="permit-sign span2"><b>최종허가자 · 작업관리부서 밀폐공간 출입승인</b><div class="permit-sign-grid"><input name="manageApproveDept" placeholder="부서"><input name="manageApproveName" placeholder="직책 / 성명"></div></div>
+<div class="permit-sign"><b>관련부서 협조 (필요시)</b><div class="permit-sign-grid"><input name="coopDept" placeholder="부서" aria-label="부서"><input name="coopTitle" placeholder="직책" aria-label="직책"><input name="coopName" placeholder="성명" aria-label="성명"></div></div>
+<div class="permit-sign"><b>최종허가자 · 작업부서(수급업체) 작업승인</b><div class="permit-sign-grid"><input name="workApproveDept" placeholder="부서" aria-label="부서"><input name="workApproveTitle" placeholder="직책" aria-label="직책"><input name="workApproveName" placeholder="성명" aria-label="성명"></div></div>
+<div class="permit-sign span2"><b>최종허가자 · 작업관리부서 밀폐공간 출입승인</b><div class="permit-sign-grid"><input name="manageApproveDept" placeholder="부서" aria-label="부서"><input name="manageApproveTitle" placeholder="직책" aria-label="직책"><input name="manageApproveName" placeholder="성명" aria-label="성명"></div></div>
 </div>
 <div class="approval-workflow" id="approvalWorkflow">
   <h3>✍️ 작업허가서 순차 승인</h3>
@@ -1480,7 +1480,24 @@ const PERMIT_CHECKS=[
 function permitKey(s){return s?.manageNo||"NEW"}
 function renderPermitChecks(saved={}){$("#permitChecklistBody").innerHTML=PERMIT_CHECKS.map((r,i)=>`<tr><td class="cat">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="ck"><input type="checkbox" data-pneed="${i}" ${saved.need?.[i]?"checked":""}></td><td class="ck"><input type="checkbox" data-pok="${i}" ${saved.ok?.[i]?"checked":""}></td></tr>`).join("")}
 function formObject(){syncGasHidden();syncWorkerSignsHidden();const f=$("#permitForm"),o={};new FormData(f).forEach((v,k)=>o[k]=v);o.need=PERMIT_CHECKS.map((_,i)=>!!$(`[data-pneed="${i}"]`)?.checked);o.ok=PERMIT_CHECKS.map((_,i)=>!!$(`[data-pok="${i}"]`)?.checked);o.finalApproved=$("#finalPermitApproved").checked;return o}
-function fillPermit(o={}){const f=$("#permitForm");[...f.elements].forEach(el=>{if(!el.name)return;if(el.type!=="checkbox")el.value=o[el.name]??""});renderPermitChecks(o);$("#finalPermitApproved").checked=!!o.finalApproved;checkPermitDuration();gasRounds=parseGasRounds(o.gasRoundsJson||"");gasMeasure=parseGasMeasure(o.gasMeasureJson||"");renderGasMeasure();renderGasRoundHistory();loadWorkerSignsFromPermit(o);setTimeout(loadSignPadsFromHidden,0)}
+function normalizePermitRoleFields(raw={}){
+ const result={...raw},roles=['주임','대리','과장','선임장','반장','소장','부소장','팀장'];
+ for(const prefix of ['coop','workApprove','manageApprove']){
+   const title=prefix+'Title',name=prefix+'Name';
+   if(Object.prototype.hasOwnProperty.call(result,title)||typeof result[name]!=='string')continue;
+   const original=result[name].trim();
+   for(const role of roles){
+     if(!original.startsWith(role))continue;
+     const rest=original.slice(role.length);
+     if(!/^[\s/·:：-]+/.test(rest))continue;
+     const person=rest.replace(/^[\s/·:：-]+/,'').trim();
+     if(!person)continue;
+     result[title]=role;result[name]=person;break;
+   }
+ }
+ return result;
+}
+function fillPermit(o={}){o=normalizePermitRoleFields(o);const f=$("#permitForm");[...f.elements].forEach(el=>{if(!el.name)return;if(el.type!=="checkbox")el.value=o[el.name]??""});renderPermitChecks(o);$("#finalPermitApproved").checked=!!o.finalApproved;checkPermitDuration();gasRounds=parseGasRounds(o.gasRoundsJson||"");gasMeasure=parseGasMeasure(o.gasMeasureJson||"");renderGasMeasure();renderGasRoundHistory();loadWorkerSignsFromPermit(o);setTimeout(loadSignPadsFromHidden,0)}
 function loadPermitForSpace(s){permitSelectedId=s.id;const ctx=workContextFor(s);$("#permitSpaceSearch").value=`${s.site} · ${s.detailName} · ${s.manageNo}`;const saved=permitForms[permitKey(s)]||{};fillPermit({...saved,permitDate:saved.permitDate||new Date().toISOString().slice(0,10),appDept:saved.appDept||ctx.workDept,place:saved.place||`${s.site} · ${s.detailLocation||s.detailName}`,workContent:saved.workContent||s.internalWork,coopDept:saved.coopDept||ctx.coopDept,workApproveDept:saved.workApproveDept||ctx.workDept,manageApproveDept:saved.manageApproveDept||(ctx.group==="korail"?"":ctx.manageDept)});$("#permitSideStatus").innerHTML=`선택: <b>${esc(s.site)} · ${esc(s.manageNo)}</b><br>작업부서 <b>${esc(ctx.workDept)}</b> / 작업관리부서 <b>${esc(ctx.group==="korail"?"없음":ctx.manageDept||(ctx.group==="subsidiary"?"공사 관리사업소 확인 필요":"발주처 확인 필요"))}</b> / 협조부서 <b>${esc(ctx.coopDept)}</b>`;setTimeout(()=>{loadSignPadsFromHidden();renderApprovalWorkflow()},0)}
 function choosePermitFromInput(){const s=findSpaceByInput($("#permitSpaceSearch").value);if(!s){alert("밀폐공간을 찾지 못했습니다.");return}loadPermitForSpace(s)}
 $("#permitLoadBtn").onclick=choosePermitFromInput;$("#permitSpaceSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();choosePermitFromInput()}});
@@ -1596,9 +1613,9 @@ function renderGasMeasure(){
  ["gasMeasurer","gasMeasuredAt","gasDevice","gasDeviceCheck"].forEach((id,idx)=>{const el=$("#"+id);if(el){const k=["measurer","measuredAt","device","deviceCheck"][idx];el.value=gasMeasure.meta?.[k]||el.value||""}});
  grid.innerHTML=GAS_POINT_LABELS.map((lab,i)=>{const n=i+1,sel=gasMeasure.selected.includes(n),ev=sel?gasPointEval(gasMeasure.readings[n]):"",pending=!!gasMeasure.readings[n]?.aiPending;return`<button type="button" class="gas-point-btn ${sel?"selected":""} ${ev==="ok"?"complete":ev==="bad"?"fail":""}" data-gas-point="${n}">P${n}<span>${lab}${pending?" · 값 확인 대기":""}</span></button>`}).join("");
  const selected=[...(gasMeasure.selected||[])].sort((a,b)=>a-b);const rowCov=new Set(selected.map(n=>Math.floor((n-1)/3))).size,colCov=new Set(selected.map(n=>(n-1)%3)).size;$("#gasPointCount").textContent=`선택 ${selected.length}개 · 상·중·하 ${rowCov}/3 · 좌·중·우 ${colCov}/3`;
- list.innerHTML=selected.length?selected.map(n=>{const r=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""},ev=gasPointEval(r),provisional=r.aiPending?gasPendingEval(r):ev,aiClass=r.aiPending?"ai-pending":r.aiConfirmedAt?"ai-confirmed":"";const statusLabel=r.aiPending?"값 확인 필요":ev==="ok"?"적정":ev==="bad"?"부적정":"입력중";const conf=r.aiConfidence?` · 인식신뢰 ${r.aiConfidence==="high"?"높음":r.aiConfidence==="medium"?"보통":"낮음"}`:"";const provisionalWarn=r.aiPending&&provisional==="bad"?"<b> · 기준 이탈 가능성 — 즉시 실제 계기판 확인</b>":"";return`<div class="gas-reading-card ${aiClass}"><h4><span>P${n} · ${GAS_POINT_LABELS[n-1]}</span><span class="gas-eval ${r.aiPending?"wait":ev}">${statusLabel}</span></h4><div class="gas-reading-fields"><label>O₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="o2" value="${esc(r.o2??"")}" placeholder="18~23.5"></label><label>H₂S (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="h2s" value="${esc(r.h2s??"")}" placeholder="<10"></label><label>CO (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co" value="${esc(r.co??"")}" placeholder="<30"></label><label>CO₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co2" value="${esc(r.co2??"")}" placeholder="<1.5"></label></div><div class="gas-camera-actions">${r.aiPending?`<div class="gas-ai-status pending">⚠ <b>측정값 확인 필요</b>${conf}${provisionalWarn}<br>${esc(r.aiNote||"실제 가스측정기 표시와 숫자·단위를 반드시 대조하세요.")}</div><button type="button" class="gas-ai-confirm" data-gas-confirm="${n}">✓ 실제 계기판과 대조 · 측정값 확인</button>`:r.aiConfirmedAt?`<div class="gas-ai-status confirmed">✅ 실제 계기판과 측정값 대조 확인 완료</div>`:""}</div></div>`}).join(""):'<div style="font-size:11px;color:#66717d;padding:10px">왼쪽 9개 후보지점에서 먼저 측정할 위치를 선택하세요.</div>';
+ list.innerHTML=selected.length?selected.map(n=>{const r=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""},ev=gasPointEval(r),provisional=r.aiPending?gasPendingEval(r):ev,aiClass=r.aiPending?"ai-pending":r.aiConfirmedAt?"ai-confirmed":"";const statusLabel=r.aiPending?"값 확인 필요":ev==="ok"?"적정":ev==="bad"?"부적정":"입력중";const conf=r.aiConfidence?` · 인식신뢰 ${r.aiConfidence==="high"?"높음":r.aiConfidence==="medium"?"보통":"낮음"}`:"";const provisionalWarn=r.aiPending&&provisional==="bad"?"<b> · 기준 이탈 가능성 — 즉시 실제 계기판 확인</b>":"";return`<div class="gas-reading-card ${aiClass}"><h4><span>P${n} · ${GAS_POINT_LABELS[n-1]}</span><span class="gas-eval ${r.aiPending?"wait":ev}">${statusLabel}</span></h4><div class="gas-reading-fields"><label>O₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="o2" value="${esc(r.o2??"")}" placeholder="18~23.5"></label><label>H₂S (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="h2s" value="${esc(r.h2s??"")}" placeholder="<10"></label><label>CO (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co" value="${esc(r.co??"")}" placeholder="<30"></label><label>CO₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co2" value="${esc(r.co2??"")}" placeholder="<1.5"></label></div><div class="gas-camera-actions">${r.aiPending?`<div class="gas-ai-status pending">⚠ <b>측정값 확인 필요</b>${conf}${provisionalWarn}<br>${esc(r.aiNote||"실제 가스측정기 표시와 숫자·단위를 반드시 대조하세요.")}</div>${r.aiSource==='copy-draft'?'':`<button type="button" class="gas-ai-confirm" data-gas-confirm="${n}">✓ 실제 계기판과 대조 · 측정값 확인</button>`}`:r.aiConfirmedAt?`<div class="gas-ai-status confirmed">✅ 실제 계기판과 측정값 대조 확인 완료</div>`:""}</div></div>`}).join(""):'<div style="font-size:11px;color:#66717d;padding:10px">왼쪽 9개 후보지점에서 먼저 측정할 위치를 선택하세요.</div>';
  $$('[data-gas-point]').forEach(b=>b.onclick=()=>{const n=Number(b.dataset.gasPoint);if(gasMeasure.selected.includes(n)){gasMeasure.selected=gasMeasure.selected.filter(x=>x!==n)}else{gasMeasure.selected.push(n);gasMeasure.readings[n]=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""}}syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow()});
- $$('[data-gas-read]').forEach(inp=>inp.addEventListener('change',()=>{const n=Number(inp.dataset.gasRead),k=inp.dataset.gasKey;gasMeasure.readings[n]=gasMeasure.readings[n]||{};gasMeasure.readings[n][k]=inp.value;gasMeasure.readings[n].aiError="";syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow()}));
+ $$('[data-gas-read]').forEach(inp=>inp.addEventListener('change',()=>{const n=Number(inp.dataset.gasRead),k=inp.dataset.gasKey;gasMeasure.readings[n]=gasMeasure.readings[n]||{};const r=gasMeasure.readings[n];if(r.aiSource==='copy-draft'&&String(r[k]??'')!==String(inp.value)){r.aiPending=true;r.aiConfirmedAt='';}r[k]=inp.value;r.aiError="";syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow()}));
  $$('[data-gas-confirm]').forEach(b=>b.onclick=()=>confirmGasAiReading(Number(b.dataset.gasConfirm)));
  const st=currentGasOverallEval(),badge=$("#gasOverall"),msg=$("#gasOverallMessage"),pendingCount=selected.filter(n=>gasMeasure.readings[n]?.aiPending).length;if(badge){badge.className="gas-eval "+st;badge.textContent=st==="ok"?"적정공기":st==="bad"?"부적정 · 작업중지":pendingCount?`측정값 확인 ${pendingCount}건`:"측정 확인 필요"}if(msg){msg.className="gas-overall "+st;msg.textContent=st==="ok"?`✅ ${selected.length}개 지점 측정값이 입력 기준 내 적정입니다. 작업 중에도 현장 기준에 따라 지속 측정·환기하세요.`:st==="bad"?"⛔ 한 곳 이상 적정공기 기준을 벗어났습니다. 작업을 시작하지 말고 환기·원인조치 후 재측정하세요.":pendingCount?`⚠ 아직 대조 확인하지 않은 지점이 ${pendingCount}개 있습니다. 실제 측정기 표시와 대조 후 ‘측정값 확인’을 누르세요.`:"⚠ 최소 3개 지점을 선택하되 상·중·하와 좌·중·우가 모두 포함되도록 하고, O₂·H₂S·CO·CO₂ 값을 입력하세요."}syncGasHidden()
 }
@@ -1624,7 +1641,7 @@ async function kakaoReady(){
 function appBaseUrl(){return location.origin+location.pathname}
 async function createPermitShareRecord(target){
  if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 설정되지 않았습니다.");
- const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R10`}
+ const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R12`}
 }
 function safeToast(message,type="info"){let el=$("#safeToast");if(!el){el=document.createElement("div");el.id="safeToast";el.className="safe-toast";document.body.appendChild(el)}el.textContent=message;el.className=`safe-toast show ${type}`;clearTimeout(window.__safeToastTimer);window.__safeToastTimer=setTimeout(()=>{el.className="safe-toast"},3300)}
 async function copyShareLink(text){try{await navigator.clipboard.writeText(text);safeToast("✓ 공유 링크를 복사했습니다. 카카오톡 대화방에 붙여넣으세요.","good");return true}catch(e){safeToast("공유 링크 복사에 실패했습니다. 휴대전화의 공유 기능을 이용하세요.","warn");return false}}
@@ -1718,7 +1735,7 @@ function signSvgFromJson(v,w=600,h=180){try{const paths=typeof v==="string"?JSON
 function workerPrintRows(v,label){let a=[];try{a=typeof v==="string"?JSON.parse(v||"[]"):v||[]}catch(e){};a=(a||[]).filter(r=>String(r?.name||"").trim());if(!a.length)return `<tr><th>${label}</th><td colspan="5">-</td></tr>`;return a.map((r,i)=>`<tr><th>${label} ${i+1}</th><td>${esc(r.name||"")}</td><td colspan="4" class="print-sign">${signSvgFromJson(r.paths,520,150)}</td></tr>`).join("")}
 function allGasRoundsForPrint(){const list=gasRounds.map(r=>cloneJson(r));if(gasCurrentHasData()){const cur=cloneJson(gasMeasure);cur.round=list.length+1;cur.eval=currentGasOverallEval();list.push(cur)}return list}
 function gasRoundsPrintHtml(){const rounds=allGasRoundsForPrint();if(!rounds.length)return `<div class="print-empty">가스측정 기록 없음</div>`;return rounds.map(r=>{const rows=(r.selected||[]).slice().sort((a,b)=>a-b).map(n=>{const x=r.readings?.[n]||{};const ev=gasPointEval(x);return `<tr><td>P${n} ${esc(GAS_POINT_LABELS[n-1]||"")}</td><td>${esc(x.o2??"")}</td><td>${esc(x.h2s??"")}</td><td>${esc(x.co??"")}</td><td>${esc(x.co2??"")}</td><td>${ev==="ok"?"적정":ev==="bad"?"부적정":"확인필요"}</td></tr>`}).join("");return `<div class="print-gas-round"><div class="print-gas-round-head"><b>${r.round||""}회차</b><span>${esc(fmtPrintDate(r.meta?.measuredAt)||"시간 미입력")} · 측정자 ${esc(r.meta?.measurer||"-")} · 측정기 ${esc(r.meta?.device||"-")}</span></div><table><thead><tr><th>지점</th><th>O₂(%)</th><th>H₂S(ppm)</th><th>CO(ppm)</th><th>CO₂(%)</th><th>평가</th></tr></thead><tbody>${rows||`<tr><td colspan="6">측정값 없음</td></tr>`}</tbody></table></div>`}).join("")}
-function renderPrintPermitSheet(){syncGasHidden();syncWorkerSignsHidden();const o=formObject();const pc=currentPermitContext();const s=pc?.s,ctx=pc?.ctx||{};let sheet=$("#printPermitSheet");if(!sheet){sheet=document.createElement("section");sheet.id="printPermitSheet";sheet.className="print-permit-sheet";document.body.appendChild(sheet)}const checklist=PERMIT_CHECKS.map((r,i)=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${o.need?.[i]?"✓":""}</td><td>${o.ok?.[i]?"✓":""}</td></tr>`).join("");sheet.innerHTML=`<div class="print-form-title">밀폐공간작업 출입 허가서</div><table class="print-main"><tr><th>허가일자</th><td>${esc(o.permitDate||"")}</td><th>신청부서</th><td>${esc(o.appDept||"")}</td><th>직책/성명</th><td>${esc([o.appTitle,o.appName].filter(Boolean).join(" / "))}</td></tr><tr><th>작업일시</th><td colspan="5">${esc(fmtPrintDate(o.startAt))} ~ ${esc(fmtPrintDate(o.endAt))}</td></tr><tr><th>작업장소</th><td colspan="5">${esc(o.place||[s?.site,s?.detailName].filter(Boolean).join(" · "))}</td></tr><tr><th>작업내용</th><td colspan="5">${esc(o.workContent||"")}</td></tr><tr><th>내부 연락방법</th><td colspan="5">${esc(o.contact||"")}</td></tr></table><div class="print-note">출입허가는 최대 8시간까지 유효하며, 지정된 장소와 시간 및 필요한 안전보건조치를 확인한 경우에만 출입을 허가합니다.</div><table class="print-check"><thead><tr><th>구분</th><th>안전보건조치 요구사항</th><th>필요</th><th>확인</th></tr></thead><tbody>${checklist}</tbody></table><table class="print-main print-extra"><tr><th>특별조치 필요사항</th><td colspan="5">${esc(o.specialNotes||"")}</td></tr><tr><th>작업 일시중지 시간</th><td>${esc(o.pausePeriod||"")}</td><th>재개 전 안전조치</th><td colspan="3">${esc(o.resumeCheck||"")}</td></tr><tr><th>작업완료 상태</th><td colspan="5">${esc(o.completion||"")}</td></tr>${workerPrintRows(o.entryWorkersJson,"입장 작업자")}${workerPrintRows(o.exitWorkersJson,"퇴장 작업자")}<tr><th>작업관리감독자</th><td>${esc([o.supervisorTitle,o.supervisorName].filter(Boolean).join(" / "))}</td><th>감시인</th><td>${esc([o.watcherTitle,o.watcherName].filter(Boolean).join(" / "))}</td><th>관련부서 협조</th><td>${esc([o.coopDept,o.coopName].filter(Boolean).join(" / "))}</td></tr></table><div class="print-approvals"><div><b>작업부서 승인</b><span>${esc(ctx.workDept||o.workApproveDept||"")}</span>${signSvgFromJson(o.workSignJson)}</div><div><b>작업관리부서 승인</b><span>${esc(ctx.group==="korail"?"해당 없음":ctx.manageDept||o.manageApproveDept||"")}</span>${signSvgFromJson(o.manageSignJson)}</div><div><b>협조부서 확인</b><span>${esc(ctx.coopDept||"")}</span>${signSvgFromJson(o.coopSignJson)}</div></div><div class="print-gas-title">산소·유해가스 농도 측정·평가 기록</div>${gasRoundsPrintHtml()}`;return sheet}
+function renderPrintPermitSheet(){syncGasHidden();syncWorkerSignsHidden();const o=formObject();const pc=currentPermitContext();const s=pc?.s,ctx=pc?.ctx||{};let sheet=$("#printPermitSheet");if(!sheet){sheet=document.createElement("section");sheet.id="printPermitSheet";sheet.className="print-permit-sheet";document.body.appendChild(sheet)}const checklist=PERMIT_CHECKS.map((r,i)=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${o.need?.[i]?"✓":""}</td><td>${o.ok?.[i]?"✓":""}</td></tr>`).join("");sheet.innerHTML=`<div class="print-form-title">밀폐공간작업 출입 허가서</div><table class="print-main"><tr><th>허가일자</th><td>${esc(o.permitDate||"")}</td><th>신청부서</th><td>${esc(o.appDept||"")}</td><th>직책/성명</th><td>${esc([o.appTitle,o.appName].filter(Boolean).join(" / "))}</td></tr><tr><th>작업일시</th><td colspan="5">${esc(fmtPrintDate(o.startAt))} ~ ${esc(fmtPrintDate(o.endAt))}</td></tr><tr><th>작업장소</th><td colspan="5">${esc(o.place||[s?.site,s?.detailName].filter(Boolean).join(" · "))}</td></tr><tr><th>작업내용</th><td colspan="5">${esc(o.workContent||"")}</td></tr><tr><th>내부 연락방법</th><td colspan="5">${esc(o.contact||"")}</td></tr></table><div class="print-note">출입허가는 최대 8시간까지 유효하며, 지정된 장소와 시간 및 필요한 안전보건조치를 확인한 경우에만 출입을 허가합니다.</div><table class="print-check"><thead><tr><th>구분</th><th>안전보건조치 요구사항</th><th>필요</th><th>확인</th></tr></thead><tbody>${checklist}</tbody></table><table class="print-main print-extra"><tr><th>특별조치 필요사항</th><td colspan="5">${esc(o.specialNotes||"")}</td></tr><tr><th>작업 일시중지 시간</th><td>${esc(o.pausePeriod||"")}</td><th>재개 전 안전조치</th><td colspan="3">${esc(o.resumeCheck||"")}</td></tr><tr><th>작업완료 상태</th><td colspan="5">${esc(o.completion||"")}</td></tr>${workerPrintRows(o.entryWorkersJson,"입장 작업자")}${workerPrintRows(o.exitWorkersJson,"퇴장 작업자")}<tr><th>작업관리감독자</th><td>${esc([o.supervisorTitle,o.supervisorName].filter(Boolean).join(" / "))}</td><th>감시인</th><td>${esc([o.watcherTitle,o.watcherName].filter(Boolean).join(" / "))}</td><th>관련부서 협조</th><td>${esc([o.coopDept,o.coopTitle,o.coopName].filter(Boolean).join(" / "))}</td></tr></table><div class="print-approvals"><div><b>작업부서 승인</b><span>${esc(ctx.workDept||o.workApproveDept||"")}</span><span>${esc([o.workApproveTitle,o.workApproveName].filter(Boolean).join(" / "))}</span>${signSvgFromJson(o.workSignJson)}</div><div><b>작업관리부서 승인</b><span>${esc(ctx.group==="korail"?"해당 없음":ctx.manageDept||o.manageApproveDept||"")}</span><span>${ctx.group==="korail"?"":esc([o.manageApproveTitle,o.manageApproveName].filter(Boolean).join(" / "))}</span>${signSvgFromJson(o.manageSignJson)}</div><div><b>협조부서 확인</b><span>${esc(ctx.coopDept||"")}</span><span>${esc([o.coopTitle,o.coopName].filter(Boolean).join(" / "))}</span>${signSvgFromJson(o.coopSignJson)}</div></div><div class="print-gas-title">산소·유해가스 농도 측정·평가 기록</div>${gasRoundsPrintHtml()}`;return sheet}
 function printPermitAsPdf(){savePermit();renderPrintPermitSheet();safeToast("인쇄 화면에서 ‘PDF로 저장’을 선택하세요.","good");setTimeout(()=>window.print(),120)}
 window.addEventListener("beforeprint",renderPrintPermitSheet);if($("#permitPrintBtn"))$("#permitPrintBtn").onclick=printPermitAsPdf;$("#permitPdfBtn")?.addEventListener("click",printPermitAsPdf);
 
@@ -3090,7 +3107,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     const sync=()=>qa('button',row).forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===input.value)));
     input.after(row);input.addEventListener('input',sync);input.addEventListener('change',sync);sync();
   }
-  ['appTitle','supervisorTitle','watcherTitle'].forEach(addRole);
+  ['appTitle','supervisorTitle','watcherTitle','coopTitle','workApproveTitle','manageApproveTitle'].forEach(addRole);
 
   // Only suggest existing equipment inventory. Catalog models are not actual serial/inspection records.
   const device=q('#gasDevice'), oldCheck=q('#gasDeviceCheck');
@@ -3172,51 +3189,67 @@ document.addEventListener("DOMContentLoaded",()=>{
     chosen.forEach(el=>{const ok=q('[data-pok="'+el.dataset.pneed+'"]',form);if(ok){ok.checked=true;ok.dispatchEvent(new Event('change',{bubbles:true}))}});
   };
   // Copy only to empty selected destinations, never overwrite a recorded or pending point.
-  const gasTools=document.createElement('div');gasTools.className='sp415b-tools';
-  gasTools.innerHTML='<button type="button" id="sp415b-copy-gas">첫 지점 값 → 빈 지점에 복사</button><small>복사값은 입력 초안입니다. 각 지점의 실제 계기판 값과 대조하고 개별 확인해야 합니다.</small>';
-  q('#gasReadingList').before(gasTools);
-  q('#sp415b-copy-gas').onclick=()=>{
-    try{
-      const selected=[...gasMeasure.selected].sort((a,b)=>a-b),source=gasMeasure.readings[selected[0]];
-      if(selected.length<2||!source||source.aiPending||fields.some(k=>source[k]===''||source[k]==null||!Number.isFinite(Number(source[k]))||Number(source[k])<0)){alert('선택한 첫 지점의 실제 측정값을 먼저 입력·확인하세요.');return}
-      const dest=selected.slice(1).filter(n=>{const r=gasMeasure.readings[n];return !r?.aiPending&&fields.every(k=>r?.[k]===''||r?.[k]==null)});
-      if(!dest.length){alert('선택한 지점 중 비어 있는 입력칸이 없습니다.');return}
-      if(!confirm('P'+selected[0]+' 값을 '+dest.length+'개 빈 지점의 초안으로 복사할까요? 실제 측정 및 개별 확인이 필요합니다.'))return;
-      dest.forEach(n=>{const r={};fields.forEach(k=>r[k]=source[k]);r.aiPending=true;r.aiSource='copy-draft';r.aiNote='다른 지점에서 복사한 초안입니다. 이 지점에서 실제 측정하고 값과 단위를 대조하세요.';gasMeasure.readings[n]=r});
-      updateGas();
-    }catch(_){alert('측정 화면을 다시 열어주세요.')}
+  const gasTools=document.createElement('div');gasTools.className='sp415b-tools sp-r12-copy-tools';
+  gasTools.innerHTML='<button type="button" id="sp415b-copy-gas">첫 지점 값 → 나머지 빈 지점에 복사</button><small id="sp-r12-copy-note" role="status">복사는 입력 초안입니다. 각 지점을 실제 측정한 값으로 대조하거나 수정하세요.</small>';
+  const list=q('#gasReadingList'),batchTools=document.createElement('div');batchTools.className='sp415b-tools sp-r12-batch-tools';batchTools.hidden=true;
+  batchTools.innerHTML='<button type="button" id="sp-r12-confirm-batch">복사값 일괄 확인</button><small id="sp-r12-batch-note" role="status"></small>';
+  list.before(gasTools);list.after(batchTools);
+  const copyBtn=q('#sp415b-copy-gas',gasTools),copyNote=q('#sp-r12-copy-note',gasTools),batchBtn=q('#sp-r12-confirm-batch',batchTools),batchNote=q('#sp-r12-batch-note',batchTools);
+  function selectedPoints(){return [...new Set(gasMeasure.selected)].sort((a,b)=>a-b)}
+  function validReading(r){return !!r&&fields.every(k=>r[k]!==''&&r[k]!=null&&String(r[k]).trim()!==''&&Number.isFinite(Number(r[k]))&&Number(r[k])>=0)}
+  function blankReading(r){return !r?.aiPending&&fields.every(k=>r?.[k]===''||r?.[k]==null)}
+  function pendingCopies(){return selectedPoints().filter(n=>{const r=gasMeasure.readings[n];return r?.aiSource==='copy-draft'&&(!r.aiConfirmedAt||r.aiPending)})}
+  function syncBatchUI(){
+    const selected=selectedPoints(),source=gasMeasure.readings[selected[0]],dest=selected.slice(1).filter(n=>blankReading(gasMeasure.readings[n])),pending=pendingCopies();
+    const firstCard=q('.gas-reading-card',list);
+    if(firstCard)firstCard.after(gasTools);else list.before(gasTools);
+    gasTools.hidden=!firstCard;
+    copyBtn.disabled=selected.length<2||!validReading(source)||!!source?.aiPending||(source?.aiSource==='copy-draft'&&!source.aiConfirmedAt)||dest.length===0;
+    copyBtn.textContent=dest.length?'첫 지점 값 → 나머지 '+dest.length+'곳에 복사':'첫 지점 값 → 빈 지점에 복사';
+    copyNote.textContent=dest.length?'복사한 값은 초안입니다. 각 지점에서 실제 측정 후 대조·수정하세요.':'이미 입력된 지점의 값은 덮어쓰지 않습니다.';
+    batchTools.hidden=pending.length===0;
+    batchBtn.disabled=pending.some(n=>!validReading(gasMeasure.readings[n]));
+    batchBtn.textContent=pending.length+'개 지점 측정값 일괄 확인';
+    batchNote.textContent=pending.length?(batchBtn.disabled?'비어 있거나 잘못된 수치를 수정하세요.':'각 지점의 실제 측정값을 확인하거나 수정한 후 한 번에 확인하세요. ('+pending.map(n=>'P'+n).join(', ')+')'):'';
+    qa('.gas-reading-card',list).forEach(card=>{
+      const inp=q('[data-gas-read]',card),r=inp&&gasMeasure.readings[Number(inp.dataset.gasRead)];
+      if(r?.aiSource==='copy-draft'&&r.aiPending){const status=q('h4 .gas-eval',card),note=q('.gas-ai-status.pending b',card);if(status)status.textContent='복사값 확인 필요';if(note)note.textContent='복사한 입력 초안';}
+    });
+  }
+  copyBtn.onclick=()=>{
+    const selected=selectedPoints(),source=gasMeasure.readings[selected[0]];
+    if(selected.length<2||!validReading(source)||source.aiPending||(source.aiSource==='copy-draft'&&!source.aiConfirmedAt))return;
+    const dest=selected.slice(1).filter(n=>blankReading(gasMeasure.readings[n]));
+    if(!dest.length)return;
+    // No popup here; the copied values are still drafts and cannot pass gas validation.
+    dest.forEach(n=>{const r={};fields.forEach(k=>r[k]=source[k]);r.aiPending=true;r.aiSource='copy-draft';r.aiNote='이 지점에서 실제 측정 후 표시값과 단위를 대조하거나 수정하세요.';r.aiConfirmedAt='';gasMeasure.readings[n]=r;});
+    updateGas();
   };
-  // A failed camera attempt in the legacy UI clears aiPending. Never let that
-  // accidentally validate a copied draft. Reassert the flag until a point is confirmed.
+  batchBtn.onclick=()=>{
+    const pending=pendingCopies();
+    if(!pending.length||pending.some(n=>!validReading(gasMeasure.readings[n])))return;
+    const lines=pending.map(n=>{const r=gasMeasure.readings[n];return 'P'+n+' : O₂ '+r.o2+'%, H₂S '+r.h2s+'ppm, CO '+r.co+'ppm, CO₂ '+r.co2+'%';});
+    const message=pending.length+'개 지점 측정값을 일괄 확인하시겠습니까?\n\n'+lines.join('\n')+'\n\n각 지점에서 실제로 별도 측정했으며, 모든 숫자와 단위가 현장 계기판의 표시값과 일치하는지 확인하세요. 미측정·불일치 시 취소하고 수정하세요.';
+    if(!confirm(message))return;
+    const time=new Date().toISOString();
+    pending.forEach(n=>{const r=gasMeasure.readings[n];r.aiPending=false;r.aiConfirmedAt=time;r.aiError='';});
+    updateGas();
+  };
   if(typeof gasPointEval==='function'){
     const originalPointEval=gasPointEval;
     gasPointEval=function(r){
-      if(r?.aiSource==='copy-draft'&&!r.aiConfirmedAt)return 'wait';
+      if(r?.aiSource==='copy-draft'&&(!r.aiConfirmedAt||r.aiPending))return 'wait';
       return originalPointEval.apply(this,arguments);
     };
   }
   if(typeof renderGasMeasure==='function'){
     const originalRender=renderGasMeasure;
     renderGasMeasure=function(){
-      try{Object.values(gasMeasure.readings||{}).forEach(r=>{if(r?.aiSource==='copy-draft'&&!r.aiConfirmedAt)r.aiPending=true})}catch(_){}
-      return originalRender.apply(this,arguments);
+      Object.values(gasMeasure.readings||{}).forEach(r=>{if(r?.aiSource==='copy-draft'&&!r.aiConfirmedAt)r.aiPending=true});
+      const out=originalRender.apply(this,arguments);syncBatchUI();return out;
     };
   }
-  // The legacy camera confirmation mechanism already blocks pending readings.
-  // Relabel copy drafts only, retaining per-point confirmation and existing evaluation.
-  function labelCopies(){
-    try{
-      qa('[data-gas-confirm]').forEach(b=>{
-        const r=gasMeasure.readings[Number(b.dataset.gasConfirm)];
-        if(r?.aiSource!=='copy-draft')return;
-        const card=b.closest('.gas-reading-card');
-        const status=q('h4 .gas-eval',card),note=q('.gas-ai-status.pending b',card);
-        if(status)status.textContent='복사값 확인 필요';
-        if(note)note.textContent='복사한 입력 초안';
-      });
-    }catch(_){}
-  }
-  new MutationObserver(labelCopies).observe(q('#gasReadingList'),{childList:true});
+  syncBatchUI();
   // New rounds require a fresh equipment condition; keep the device identity only.
   q('#gasAddRoundBtn').addEventListener('click',()=>{
     try{if(!gasMeasure.selected.length){check.value='';gasMeasure.meta.deviceCheck='';updateGas()}}catch(_){}
@@ -3513,6 +3546,28 @@ sync();
 #manageApprovalCard,#coopApprovalCard{scroll-margin-top:calc(var(--sp415b-height,60px) + 12px)}
 }
 @media print{#sp-shared-route-status{display:none!important}}
+</style>
+<style id="sp-r11-role-layout">
+@media screen{
+#permitForm .permit-bottom .permit-sign{min-width:0;box-sizing:border-box}
+#permitForm .permit-bottom .permit-sign-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;align-items:start!important}
+#permitForm .permit-bottom .permit-sign-grid>input{width:100%!important;min-width:0!important;box-sizing:border-box!important;min-height:44px!important}
+#permitForm .permit-bottom .permit-sign-grid>.sp415b-role{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important;margin:0!important;width:100%!important}
+#permitForm .permit-bottom .permit-sign-grid>.sp415b-role>button{min-width:0!important;min-height:44px!important;padding:5px 2px!important;font-size:14px!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere}
+#permitForm .permit-bottom .permit-sign-grid>.sp415b-role>button[aria-pressed="true"]{background:#17558b!important;color:#fff!important;border-color:#17558b!important}
+@media(max-width:360px){#permitForm .permit-bottom .permit-sign-grid>.sp415b-role{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+}
+</style>
+<style id="sp-r12-gas">
+@media screen{
+#gasPermitBox .gas-camera-btn,#gasPermitBox .gas-camera-guide,#gasPermitBox .gas-photo-note,#gasPermitBox [data-gas-camera]{display:none!important}
+#gasPermitBox .sp-r12-copy-tools[hidden],#gasPermitBox .sp-r12-batch-tools[hidden]{display:none!important}
+#gasPermitBox .sp-r12-copy-tools,#gasPermitBox .sp-r12-batch-tools{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:6px!important;margin:8px 0 12px!important}
+#gasPermitBox .sp-r12-copy-tools button,#gasPermitBox .sp-r12-batch-tools button{width:100%!important;min-height:48px!important;font-size:16px!important}
+#gasPermitBox .sp-r12-batch-tools button:not(:disabled){background:#17558b!important;color:#fff!important}
+#gasPermitBox .sp-r12-copy-tools small,#gasPermitBox .sp-r12-batch-tools small{font-size:13px!important;line-height:1.5!important}
+}
+@media print{.sp-r12-copy-tools,.sp-r12-batch-tools{display:none!important}}
 </style>
 </body>
 </html>
