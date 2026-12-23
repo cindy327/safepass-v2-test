@@ -760,7 +760,7 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
 <div class="permit-bottom">
 <div class="permit-sign"><b>작업관리감독자</b><div class="permit-sign-grid"><input name="supervisorTitle" placeholder="직책"><input name="supervisorName" placeholder="성명"></div></div>
 <div class="permit-sign"><b>감시인</b><div class="permit-sign-grid"><input name="watcherTitle" placeholder="직책"><input name="watcherName" placeholder="성명"></div></div>
-<div class="permit-sign"><b>관련부서 협조 (필요시)</b><div class="permit-sign-grid"><input name="coopDept" placeholder="부서" aria-label="부서"><input name="coopTitle" placeholder="직책" aria-label="직책"><input name="coopName" placeholder="성명" aria-label="성명"></div></div>
+<div class="permit-sign" id="coopApproverFields"><b>관련부서 협조 (필요시)</b><div class="permit-sign-grid"><input name="coopDept" placeholder="부서" aria-label="부서"><input name="coopTitle" placeholder="직책" aria-label="직책"><input name="coopName" placeholder="성명" aria-label="성명"></div></div>
 <div class="permit-sign"><b>최종허가자 · 작업부서(수급업체) 작업승인</b><div class="permit-sign-grid"><input name="workApproveDept" placeholder="부서" aria-label="부서"><input name="workApproveTitle" placeholder="직책" aria-label="직책"><input name="workApproveName" placeholder="성명" aria-label="성명"></div></div>
 <div class="permit-sign span2" id="manageApproverFields"><b>최종허가자 · 작업관리부서 밀폐공간 출입승인</b><div class="sp-r13-lock-note" hidden>해당 없음 · 입력 및 서명 생략</div><div class="permit-sign-grid"><input name="manageApproveDept" placeholder="부서" aria-label="부서"><input name="manageApproveTitle" placeholder="직책" aria-label="직책"><input name="manageApproveName" placeholder="성명" aria-label="성명"></div></div>
 </div>
@@ -774,7 +774,7 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
   </div>
   <input type="hidden" name="workSignJson" id="workSignJson"><input type="hidden" name="manageSignJson" id="manageSignJson"><input type="hidden" name="coopSignJson" id="coopSignJson"><input type="hidden" name="workSignAt" id="workSignAt"><input type="hidden" name="manageSignAt" id="manageSignAt"><input type="hidden" name="coopSignAt" id="coopSignAt">
   <div class="approval-share-actions"><button type="button" class="share-btn manage" id="shareToManageBtn">💬 작업관리부서에 카카오톡 공유</button><button type="button" class="share-btn coop" id="shareToCoopBtn">💬 협조부서에 카카오톡 공유</button></div>
-  <div class="approval-status" id="approvalStatus">작업부서 서명부터 진행하세요. <b>카카오톡 직접공유</b> 설정 시 썸네일 카드로 전송되며, 미설정 시 휴대전화 기본 공유/링크복사로 대체됩니다.</div>
+  <div id="permitSyncControls"><button type="button" id="permitRefreshSigns">서명 상태 새로고침</button><div id="permitSyncStatus" role="status" aria-live="polite">공유받은 부서의 서명을 확인합니다.</div></div><div class="approval-status" id="approvalStatus">작업부서 서명부터 진행하세요. <b>카카오톡 직접공유</b> 설정 시 썸네일 카드로 전송되며, 미설정 시 휴대전화 기본 공유/링크복사로 대체됩니다.</div>
 </div>
 <label class="final-check"><input id="finalPermitApproved" type="checkbox"><span id="finalPermitLabel">승인·서명과 가스농도 측정이 모두 완료되면 최종 확인할 수 있습니다.</span></label>
 <button type="button" id="permitPdfBtn" class="permit-pdf-btn">📄 기존 작업허가서 서식으로 PDF 저장</button>
@@ -1477,7 +1477,32 @@ const PERMIT_CHECKS=[
  ["안전보건교육","방호구역 등 출입근로자 최초 출입전, 반기 1회 이상 교육 및 주지 — ① 이산화탄소의 위험성 ② 소화설비의 작동시 확인방법 ③ 대피방법 ④ 대피로 등"],
  ["안전보건교육","작업자와 감시인을 대상으로 안전한 작업방법 숙지여부 확인 및 교육 — ① 밀폐공간의 위험성 ② 산소 및 유해가스농도 측정 ③ 환기설비 가동 등 안전한 작업방법 ④ 보호구 착용·사용방법 ⑤ 사고 시 구조요청 연락수단·비상연락처·응급조치 ⑥ 대피용 기구의 위치·사용방법"]
 ];
-function permitKey(s){return s?.manageNo||"NEW"}
+let activePermitJob=null,receivedPermitShare=null,permitSyncBusy=false,permitSending=false;
+const jobRoles=["manage","coop"];
+function roleFields(role){const prefix=role==="manage"?"manageApprove":role==="work"?"workApprove":"coop";return [prefix+"Dept",prefix+"Title",prefix+"Name",role+"SignJson",role+"SignAt"]}
+function validPermitSignature(value){try{const a=JSON.parse(String(value||""));return Array.isArray(a)&&a.some(p=>Array.isArray(p)&&p.length>1&&p.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(Number.isFinite)))}catch(_){return false}}
+function localPermitDay(){return gasLocalDateTime().slice(0,10)}
+function newPermitJob(s){return {id:crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join(""),site:String(s.manageNo),createdAt:new Date().toISOString(),shares:{}}}
+function permitKey(s){return activePermitJob?"job:"+activePermitJob.id:s?.manageNo||"NEW"}
+function permitBasis(o){const excluded=new Set([...roleFields("manage"),...roleFields("coop"),"finalApproved","exitWorkersJson","exitNames","completion"]);return JSON.stringify(Object.keys(o).filter(k=>!excluded.has(k)).sort().map(k=>[k,o[k]]))}
+function roleSignature(o,role){return validPermitSignature(o?.[role+"SignJson"])&&String(o?.[role+"SignAt"]||"").trim()&&String(o?.[roleFields(role)[2]]||"").trim()}
+function syncRoleForm(role,o){for(const k of roleFields(role)){const el=document.querySelector('#permitForm [name="'+k+'"]');if(el){el.value=String(o[k]??"");el.dispatchEvent(new Event("change",{bubbles:false}))}}}
+function clearRoleForm(role){syncRoleForm(role,{});signPads[role]?.load()}
+function permitRoleAllowed(role){return !isApprovalRoleSkipped(role)&&(receivedPermitShare?receivedPermitShare.target===role:role==="work")}
+function setPermitSyncStatus(msg){const e=$("#permitSyncStatus");if(e)e.textContent=msg}
+function updateJobPicker(){
+ const select=$("#permitSavedJob");if(!select)return;
+ const site=activePermitJob?.site||String(currentPermitContext()?.s?.manageNo||"");
+ select.replaceChildren(new Option("저장한 작업 선택",""));
+ Object.entries(permitForms).filter(([k,o])=>k.startsWith("job:")&&o?.__job?.site===site).sort((a,b)=>String(b[1].__job.createdAt).localeCompare(String(a[1].__job.createdAt))).forEach(([k,o])=>select.add(new Option((o.finalApproved?"승인 완료 · ":"작성 중 · ")+String(o.__job.createdAt).replace("T"," ").slice(0,16)+" · "+(o.startAt||"시간 미입력"),k)));
+ if(activePermitJob&&permitForms["job:"+activePermitJob.id])select.value="job:"+activePermitJob.id;
+}
+function openSavedPermitJob(key){
+ const o=permitForms[key],pc=currentPermitContext();if(!pc||!o?.__job||o.__job.site!==String(pc.s.manageNo))return;
+ if(!confirm("저장한 작업허가서를 다시 엽니다. 신규 작업에는 사용하지 마세요."))return;
+ releaseReceiverLocks();activePermitJob=cloneJson(o.__job);receivedPermitShare=null;fillPermit(o);loadSignPadsFromHidden();updateJobPicker();renderApprovalWorkflow();refreshPermitSignatures();
+}
+
 function renderPermitChecks(saved={}){$("#permitChecklistBody").innerHTML=PERMIT_CHECKS.map((r,i)=>`<tr><td class="cat">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="ck"><input type="checkbox" data-pneed="${i}" ${saved.need?.[i]?"checked":""}></td><td class="ck"><input type="checkbox" data-pok="${i}" ${saved.ok?.[i]?"checked":""}></td></tr>`).join("")}
 function formObject(){syncGasHidden();syncWorkerSignsHidden();const f=$("#permitForm"),o={};new FormData(f).forEach((v,k)=>o[k]=v);o.need=PERMIT_CHECKS.map((_,i)=>!!$(`[data-pneed="${i}"]`)?.checked);o.ok=PERMIT_CHECKS.map((_,i)=>!!$(`[data-pok="${i}"]`)?.checked);o.finalApproved=$("#finalPermitApproved").checked;return o}
 function normalizePermitRoleFields(raw={}){
@@ -1497,11 +1522,11 @@ function normalizePermitRoleFields(raw={}){
  }
  return result;
 }
-function fillPermit(o={}){o=normalizePermitRoleFields(o);const f=$("#permitForm");[...f.elements].forEach(el=>{if(!el.name)return;if(el.type!=="checkbox")el.value=o[el.name]??""});renderPermitChecks(o);$("#finalPermitApproved").checked=!!o.finalApproved;checkPermitDuration();gasRounds=parseGasRounds(o.gasRoundsJson||"");gasMeasure=parseGasMeasure(o.gasMeasureJson||"");renderGasMeasure();renderGasRoundHistory();loadWorkerSignsFromPermit(o);setTimeout(loadSignPadsFromHidden,0)}
-function loadPermitForSpace(s){permitSelectedId=s.id;const ctx=workContextFor(s);$("#permitSpaceSearch").value=`${s.site} · ${s.detailName} · ${s.manageNo}`;const saved=permitForms[permitKey(s)]||{};fillPermit({...saved,permitDate:saved.permitDate||new Date().toISOString().slice(0,10),appDept:saved.appDept||ctx.workDept,place:saved.place||`${s.site} · ${s.detailLocation||s.detailName}`,workContent:saved.workContent||s.internalWork,coopDept:saved.coopDept||ctx.coopDept,workApproveDept:saved.workApproveDept||ctx.workDept,manageApproveDept:saved.manageApproveDept||(ctx.group==="korail"?"":ctx.manageDept)});$("#permitSideStatus").innerHTML=`선택: <b>${esc(s.site)} · ${esc(s.manageNo)}</b><br>작업부서 <b>${esc(ctx.workDept)}</b> / 작업관리부서 <b>${esc(ctx.group==="korail"?"없음":ctx.manageDept||(ctx.group==="subsidiary"?"공사 관리사업소 확인 필요":"발주처 확인 필요"))}</b> / 협조부서 <b>${esc(ctx.coopDept)}</b>`;setTimeout(()=>{loadSignPadsFromHidden();renderApprovalWorkflow()},0)}
+function fillPermit(o={}){o=normalizePermitRoleFields(o);const f=$("#permitForm");[...f.elements].forEach(el=>{if(!el.name)return;if(el.type!=="checkbox")el.value=o[el.name]??""});renderPermitChecks(o);$("#finalPermitApproved").checked=!!o.finalApproved;checkPermitDuration();gasRounds=parseGasRounds(o.gasRoundsJson||"");gasMeasure=parseGasMeasure(o.gasMeasureJson||"");["gasMeasurer","gasMeasuredAt","gasDevice","gasDeviceCheck"].forEach((id,i)=>{const el=$("#"+id);if(el)el.value=gasMeasure.meta?.[["measurer","measuredAt","device","deviceCheck"][i]]||""});renderGasMeasure();renderGasRoundHistory();loadWorkerSignsFromPermit(o);setTimeout(loadSignPadsFromHidden,0)}
+function loadPermitForSpace(s){permitSelectedId=s.id;const ctx=workContextFor(s);$("#permitSpaceSearch").value=`${s.site} · ${s.detailName} · ${s.manageNo}`;releaseReceiverLocks();receivedPermitShare=null;activePermitJob=newPermitJob(s);const saved={};fillPermit({...saved,permitDate:localPermitDay(),appDept:saved.appDept||ctx.workDept,place:saved.place||`${s.site} · ${s.detailLocation||s.detailName}`,workContent:saved.workContent||s.internalWork,coopDept:saved.coopDept||ctx.coopDept,workApproveDept:saved.workApproveDept||ctx.workDept,manageApproveDept:saved.manageApproveDept||(ctx.group==="korail"?"":ctx.manageDept)});$("#permitSideStatus").innerHTML=`선택: <b>${esc(s.site)} · ${esc(s.manageNo)}</b><br>작업부서 <b>${esc(ctx.workDept)}</b> / 작업관리부서 <b>${esc(ctx.group==="korail"?"없음":ctx.manageDept||(ctx.group==="subsidiary"?"공사 관리사업소 확인 필요":"발주처 확인 필요"))}</b> / 협조부서 <b>${esc(ctx.coopDept)}</b>`;const c=getChecks(s);c.permit="unknown";c.gas="unknown";saveChecks(s,c);$("#shareImportBanner")?.classList.remove("show");updateJobPicker();setTimeout(()=>{loadSignPadsFromHidden();renderApprovalWorkflow();window.goPermitWizardStep?.(0,{instant:true});window.scrollTo(0,0)},0)}
 function choosePermitFromInput(){const s=findSpaceByInput($("#permitSpaceSearch").value);if(!s){alert("밀폐공간을 찾지 못했습니다.");return}loadPermitForSpace(s)}
 $("#permitLoadBtn").onclick=choosePermitFromInput;$("#permitSpaceSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();choosePermitFromInput()}});
-function savePermit(){const s=spaces.find(x=>x.id===Number(permitSelectedId));const o=formObject();permitForms[permitKey(s)]=o;localStorage.setItem(PERMIT_KEY,JSON.stringify(permitForms));if(s){const c=getChecks(s);c.permit=o.finalApproved?"yes":"unknown";saveChecks(s,c);if(fieldSelectedId===s.id)renderField()}$("#permitSideStatus").innerHTML=`<span class="good">허가서 저장 완료</span>${s?` · ${esc(s.manageNo)}`:""}`;renderApprovalWorkflow()}
+function savePermit(){const s=spaces.find(x=>x.id===Number(permitSelectedId));if(receivedPermitShare){safeToast("공유받은 부서의 서명은 서명 저장 버튼으로 전송하세요.","warn");return false}if(!s||!activePermitJob)return false;invalidateChangedShares();const o=formObject();permitForms[permitKey(s)]={...o,__job:cloneJson(activePermitJob)};localStorage.setItem(PERMIT_KEY,JSON.stringify(permitForms));updateJobPicker();if(s){const c=getChecks(s);c.permit=o.finalApproved?"yes":"unknown";saveChecks(s,c);if(fieldSelectedId===s.id)renderField()}$("#permitSideStatus").innerHTML=`<span class="good">허가서 저장 완료</span>${s?` · ${esc(s.manageNo)}`:""}`;renderApprovalWorkflow();return true}
 $("#permitSaveBtn").onclick=savePermit;$("#permitPrintBtn").onclick=()=>{savePermit();window.print()};$("#permitNewBtn").onclick=()=>{permitSelectedId=null;$("#permitSpaceSearch").value="";fillPermit({permitDate:new Date().toISOString().slice(0,10)});gasRounds=[];gasMeasure=blankGasMeasure();renderGasMeasure();renderGasRoundHistory();["work","manage","coop"].forEach(r=>signPads[r]?.clear());$("#permitSideStatus").textContent="새 허가서를 작성합니다."};
 $("#finalPermitApproved").onchange=()=>{const s=spaces.find(x=>x.id===Number(permitSelectedId));if(s){const c=getChecks(s);c.permit=$("#finalPermitApproved").checked?"yes":"unknown";saveChecks(s,c);if(fieldSelectedId===s.id)renderField()}renderApprovalWorkflow()};
 function checkPermitDuration(){const f=$("#permitForm"),a=f.elements.startAt?.value,b=f.elements.endAt?.value,el=$("#permitDuration");if(!el)return;if(!a||!b){el.textContent="";return}const h=(new Date(b)-new Date(a))/3600000;if(!Number.isFinite(h)){el.textContent="";return}el.className="permit-dur "+(h>0&&h<=8?"ok":"bad");el.textContent=h<=0?"⚠ 종료시간을 시작시간 이후로 입력하세요.":h>8?`⚠ 허가시간 ${h.toFixed(1)}시간 · 서식 기준 최대 8시간을 초과합니다.`:`✓ 허가시간 ${h.toFixed(1)}시간`}
@@ -1627,8 +1652,8 @@ $("#gasAddRoundBtn")?.addEventListener("click",archiveGasRoundAndReset);
 
 const signPads={};
 function signKey(role){return role+"SignJson"}function signAtKey(role){return role+"SignAt"}
-function setupSignPad(role){const canvas=$("#"+role+"SignCanvas"),hidden=$("#"+signKey(role));if(!canvas||!hidden)return;const ctx=canvas.getContext("2d");ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=3;ctx.strokeStyle="#111";let drawing=false,current=null,paths=[];function redraw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#111";ctx.lineWidth=3;for(const p of paths){if(!p.length)continue;ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.stroke()}}function load(){try{paths=hidden.value?JSON.parse(hidden.value):[]}catch(e){paths=[]}redraw()}function pos(e){const r=canvas.getBoundingClientRect();return[(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height]}canvas.addEventListener("pointerdown",e=>{if(isApprovalRoleSkipped(role))return;e.preventDefault();canvas.setPointerCapture(e.pointerId);drawing=true;current=[pos(e)];paths.push(current);redraw()});canvas.addEventListener("pointermove",e=>{if(!drawing)return;e.preventDefault();current.push(pos(e));redraw()});function end(e){if(!drawing)return;drawing=false;hidden.value=JSON.stringify(paths);const at=$("#"+signAtKey(role));if(at&&!at.value)at.value=new Date().toISOString();renderApprovalWorkflow()}canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);signPads[role]={load,clear(){paths=[];hidden.value="";const at=$("#"+signAtKey(role));if(at)at.value="";redraw();renderApprovalWorkflow()},has(){return paths.some(p=>p.length>1)}};load()}
-["work","manage","coop"].forEach(setupSignPad);$$('[data-clear-sign]').forEach(b=>b.onclick=()=>{if(!isApprovalRoleSkipped(b.dataset.clearSign))signPads[b.dataset.clearSign]?.clear()});
+function setupSignPad(role){const canvas=$("#"+role+"SignCanvas"),hidden=$("#"+signKey(role));if(!canvas||!hidden)return;const ctx=canvas.getContext("2d");ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=3;ctx.strokeStyle="#111";let drawing=false,current=null,paths=[];function redraw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#111";ctx.lineWidth=3;for(const p of paths){if(!p.length)continue;ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.stroke()}}function load(){try{paths=hidden.value?JSON.parse(hidden.value):[]}catch(e){paths=[]}redraw()}function pos(e){const r=canvas.getBoundingClientRect();return[(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height]}canvas.addEventListener("pointerdown",e=>{if(!permitRoleAllowed(role)||receivedPermitShare)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);drawing=true;current=[pos(e)];paths.push(current);redraw()});canvas.addEventListener("pointermove",e=>{if(!drawing)return;e.preventDefault();current.push(pos(e));redraw()});function end(e){if(!drawing)return;drawing=false;hidden.value=JSON.stringify(paths);const at=$("#"+signAtKey(role));if(at&&!at.value)at.value=new Date().toISOString();renderApprovalWorkflow()}canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);signPads[role]={load,clear(){paths=[];hidden.value="";const at=$("#"+signAtKey(role));if(at)at.value="";redraw();renderApprovalWorkflow()},has(){return paths.some(p=>p.length>1)}};load()}
+["work","manage","coop"].forEach(setupSignPad);$$('[data-clear-sign]').forEach(b=>b.onclick=()=>{if(permitRoleAllowed(b.dataset.clearSign)&&!receivedPermitShare)signPads[b.dataset.clearSign]?.clear()});
 function hasSign(role){const h=$("#"+signKey(role));if(!h?.value)return false;try{return(JSON.parse(h.value)||[]).some(p=>p.length>1)}catch(e){return false}}
 function currentPermitContext(){const s=spaces.find(x=>x.id===Number(permitSelectedId));return s?{s,ctx:workContextFor(s)}:null}
 function isApprovalRoleSkipped(role,pc=currentPermitContext()){return role==="manage"&&!!pc&&(pc.ctx.group==="korail"||!pc.ctx.manageDept)}
@@ -1642,7 +1667,7 @@ function syncFinalApproverLock(pc){
  }
  if(card){card.classList.toggle("sp-r13-locked",locked);card.querySelectorAll("button").forEach(b=>{b.disabled=locked;if(b.classList.contains("signature-open-btn"))b.textContent=locked?"해당 없음 · 서명 생략":hasSign("manage")?"✓ 서명 완료 · 다시 서명":"✍ 크게 서명하기"});}
 }
-function renderApprovalWorkflow(){const pc=currentPermitContext();syncFinalApproverLock(pc);const final=$("#finalPermitApproved"),label=$("#finalPermitLabel");if(!pc){if(final){final.disabled=true;final.checked=false}return}const {s,ctx}=pc,skipManage=ctx.group==="korail"||!ctx.manageDept;$("#workApprovalDept").textContent=ctx.workDept;$("#manageApprovalDept").textContent=skipManage?"해당 없음 · 공사 사업소 직접작업":ctx.manageDept;$("#coopApprovalDept").textContent=ctx.coopDept;const w=hasSign("work"),m=skipManage||hasSign("manage"),c=hasSign("coop"),gasOK=gasOverallEval()==="ok";[["work",w],["manage",m],["coop",c]].forEach(([r,ok])=>{const card=$("#"+r+"ApprovalCard");if(card){card.classList.toggle("done",!!ok);card.classList.toggle("skip",r==="manage"&&skipManage)}const st=$("#"+r+"SignStatus");if(st)st.textContent=(r==="manage"&&skipManage)?"자동 생략":ok?"✓ 서명 완료":r==="work"?"손가락으로 서명":"공유 후 담당자 서명"});const bm=$("#shareToManageBtn"),bc=$("#shareToCoopBtn");if(bm){bm.hidden=skipManage;bm.disabled=!w}if(bc){bc.disabled=skipManage?!w:!hasSign("manage");bc.textContent=skipManage?"💬 협조부서에 바로 카카오톡 공유":"💬 협조부서에 카카오톡 공유"}const complete=w&&m&&c&&gasOK;if(final){final.disabled=!complete;if(!complete)final.checked=false}if(label)label.textContent=complete?"가스농도 측정과 필요한 승인·서명이 완료되었습니다. 최종 확인하세요.":`최종 확인 전 남은 항목: ${[!gasOK?"가스농도 적정 확인":"",!w?"작업부서 서명":"",!m?"작업관리부서 서명":"",!c?"협조부서 서명":""].filter(Boolean).join(" · ")}`;const stat=$("#approvalStatus");if(stat)stat.innerHTML=complete?"<b style='color:#11743f'>✅ 순차 승인 완료</b> · 최종 확인 후 저장하면 작업 전 신호등과 연동됩니다.":`현재: 작업부서 ${w?"✅":"⬜"} · 작업관리부서 ${skipManage?"➖ 생략":hasSign("manage")?"✅":"⬜"} · 협조부서 ${c?"✅":"⬜"} · 가스측정 ${gasOK?"✅":"⬜"}`}
+function renderApprovalWorkflow(){const pc=currentPermitContext();syncFinalApproverLock(pc);const final=$("#finalPermitApproved"),label=$("#finalPermitLabel");if(!pc){if(final){final.disabled=true;final.checked=false}return}const {s,ctx}=pc,skipManage=ctx.group==="korail"||!ctx.manageDept;$("#workApprovalDept").textContent=ctx.workDept;$("#manageApprovalDept").textContent=skipManage?"해당 없음 · 공사 사업소 직접작업":ctx.manageDept;$("#coopApprovalDept").textContent=ctx.coopDept;const w=hasSign("work"),m=skipManage||hasSign("manage"),c=hasSign("coop"),gasOK=gasOverallEval()==="ok";[["work",w],["manage",m],["coop",c]].forEach(([r,ok])=>{const card=$("#"+r+"ApprovalCard");if(card){card.classList.toggle("done",!!ok);card.classList.toggle("skip",r==="manage"&&skipManage)}const st=$("#"+r+"SignStatus");if(st)st.textContent=(r==="manage"&&skipManage)?"자동 생략":ok?"✓ 서명 완료":r==="work"?"손가락으로 서명":"공유 후 담당자 서명"});const bm=$("#shareToManageBtn"),bc=$("#shareToCoopBtn");if(bm){bm.hidden=skipManage;bm.disabled=!w}if(bc){bc.disabled=skipManage?!w:!hasSign("manage");bc.textContent=skipManage?"💬 협조부서에 바로 카카오톡 공유":"💬 협조부서에 카카오톡 공유"}const complete=w&&m&&c&&gasOK;if(final){final.disabled=!complete;if(!complete)final.checked=false}if(label)label.textContent=complete?"가스농도 측정과 필요한 승인·서명이 완료되었습니다. 최종 확인하세요.":`최종 확인 전 남은 항목: ${[!gasOK?"가스농도 적정 확인":"",!w?"작업부서 서명":"",!m?"작업관리부서 서명":"",!c?"협조부서 서명":""].filter(Boolean).join(" · ")}`;const stat=$("#approvalStatus");if(stat)stat.innerHTML=complete?"<b style='color:#11743f'>✅ 순차 승인 완료</b> · 최종 확인 후 저장하면 작업 전 신호등과 연동됩니다.":`현재: 작업부서 ${w?"✅":"⬜"} · 작업관리부서 ${skipManage?"➖ 생략":hasSign("manage")?"✅":"⬜"} · 협조부서 ${c?"✅":"⬜"} · 가스측정 ${gasOK?"✅":"⬜"}`;renderPermitSyncControls()}
 function b64urlEncode(str){const bytes=new TextEncoder().encode(str);let bin="";for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
 function b64urlDecode(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const bin=atob(s),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return new TextDecoder().decode(bytes)}
 function permitSharePayload(target){const pc=currentPermitContext();if(!pc)return null;syncGasHidden();return{v:1,target,spaceId:pc.s.id,manageNo:pc.s.manageNo,workerGroup:step1WorkerGroup||fieldWorkerGroup,workDept:step1WorkDept||fieldWorkDept,form:formObject(),sentAt:new Date().toISOString()}}
@@ -1652,13 +1677,158 @@ async function kakaoReady(){
 function appBaseUrl(){return location.origin+location.pathname}
 async function createPermitShareRecord(target){
  if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 설정되지 않았습니다.");
- const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-5B-R14`}
+ const payload=permitSharePayload(target);const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_create",payload})});const d=await res.json().catch(()=>({}));if(!res.ok||!d?.id)throw new Error(d?.error||`공유문서 저장 실패(${res.status})`);return{id:d.id,permitId:d.permitId||"",revision:d.revision??null,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(d.id)}&v=41-6A`}
 }
+function releaseReceiverLocks(){document.querySelectorAll('[data-sp416-receive-lock]').forEach(e=>{if(e.tagName==="BUTTON"||e.type==="checkbox"||e.tagName==="SELECT")e.disabled=false;else e.readOnly=false;delete e.dataset.sp416ReceiveLock});}
+function renderPermitSyncControls(){
+ const rx=receivedPermitShare,job=activePermitJob;
+ if(!rx&&job&&!Object.keys(job.shares||{}).length)setPermitSyncStatus("아직 공유한 부서가 없습니다.");
+ const refresh=$("#permitRefreshSigns");if(refresh){refresh.disabled=permitSyncBusy||(!rx?.id&&!Object.keys(job?.shares||{}).length);refresh.onclick=()=>refreshPermitSignatures(true)}
+ const tools=$("#permitJobTools");if(tools)tools.hidden=!!rx;
+ for(const role of ["work","manage","coop"]){
+   const card=$("#"+role+"ApprovalCard"),allowed=permitRoleAllowed(role);
+   if(card)card.querySelectorAll("button").forEach(b=>{b.disabled=!allowed;if(b.classList.contains("signature-open-btn"))b.textContent=isApprovalRoleSkipped(role)?"해당 없음 · 서명 생략":hasSign(role)?"✓ 서명 완료":allowed?"✍ 크게 서명하기":"공유받은 부서 서명 대기"});
+   for(const key of roleFields(role).slice(0,3)){
+     const el=document.querySelector('#permitForm [name="'+key+'"]');if(!el)continue;
+     const lock=isApprovalRoleSkipped(role)||!!rx&&rx.target!==role||!rx&&role!=="work"&&hasSign(role);
+     el.readOnly=lock;el.classList.toggle("sp416-locked",lock);
+     const buttons=document.querySelectorAll('[data-sp415b-role="'+key+'"] button');buttons.forEach(b=>b.disabled=lock);
+   }
+ }
+ for(const role of jobRoles){
+   const fields=$("#"+role+"ApproverFields");if(!fields)continue;
+   let quick=fields.querySelector(".sp416-sign-now");
+   if(!quick&&rx?.target===role){quick=document.createElement("button");quick.type="button";quick.className="sp416-sign-now";fields.appendChild(quick);quick.onclick=()=>$("#"+role+"ApprovalCard")?.querySelector(".signature-open-btn")?.click();}
+   if(quick){quick.hidden=rx?.target!==role;quick.disabled=rx?.target!==role||!permitRoleAllowed(role);quick.textContent=hasSign(role)?"✓ 서명 완료 · 다시 서명":"크게 서명하기";}
+ }
+ if(rx){for(const id of ["shareToManageBtn","shareToCoopBtn","permitPdfBtn","finalPermitApproved"]){const el=$("#"+id);if(el){el.disabled=true;if(id.startsWith("share"))el.hidden=true}}
+   const form=$("#permitForm");if(form){
+     // Receiver can review the record but cannot edit other fields or worker signatures.
+     const allowed=new Set(roleFields(rx.target).slice(0,3));
+     form.querySelectorAll("input:not([type=hidden]),textarea,select").forEach(el=>{
+       if(allowed.has(el.name))return;
+       if(el.type==="checkbox"||el.tagName==="SELECT"){if(!el.disabled){el.disabled=true;el.dataset.sp416ReceiveLock="1"}}else if(!el.readOnly){el.readOnly=true;el.dataset.sp416ReceiveLock="1"}
+     });
+     form.querySelectorAll("button").forEach(b=>{
+       if(b.closest(".permit-wizard-controls,.permit-wizard-nav")||b.id==="permitRefreshSigns"||b.classList.contains("sp416-sign-now")||b.closest("#"+rx.target+"ApprovalCard")||b.closest('[data-sp415b-role="'+roleFields(rx.target)[1]+'"]'))return;
+       if(!b.disabled){b.disabled=true;b.dataset.sp416ReceiveLock="1"}
+     });
+   }
+ }else{
+   releaseReceiverLocks();
+   const coop=$("#shareToCoopBtn");if(coop)coop.hidden=false;
+   const pdf=$("#permitPdfBtn");if(pdf)pdf.disabled=!$("#finalPermitApproved")?.checked;
+   for(const id of ["shareToManageBtn","shareToCoopBtn"]){const e=$("#"+id);if(e&&permitSending)e.disabled=true}
+ }
+}
+async function fetchPermitShareRecord(id){
+ if(!id)throw new Error("서명 요청 링크가 없습니다.");
+ const res=await fetch(SAFE_AI_ENDPOINT.replace(/\/$/,"")+"/permit-share?id="+encodeURIComponent(id),{cache:"no-store"});
+ const d=await res.json().catch(()=>({}));
+ if(!res.ok||!d?.payload?.form)throw new Error(d?.error||"서명 상태를 조회할 수 없습니다.");
+ return d;
+}
+function permitSnapshot(o,role){
+ const fields=["permitDate","appDept","appName","startAt","endAt","place","workContent","gasMeasureJson","gasRoundsJson","entryWorkersJson","workSignJson","need","ok"];
+ if(role==="coop")fields.push("manageSignJson");
+ return JSON.stringify(fields.map(k=>[k,o[k]??""]));
+}
+function verifyShareRecord(data,ref,role,site){
+ const p=data.payload;
+ if(p.target!==role||String(p.manageNo)!==String(site))throw new Error("공유 문서가 현재 작업·부서와 일치하지 않습니다.");
+ if(ref.permitId&&data.permitId&&String(ref.permitId)!==String(data.permitId))throw new Error("다른 서버 문서가 반환되었습니다.");
+ if(ref.snapshot&&ref.snapshot!==permitSnapshot(p.form,role))throw new Error("서버 문서의 작업 내용이 공유 당시와 일치하지 않습니다.");
+ return p.form;
+}
+function invalidateChangedShares(){
+ const job=activePermitJob;if(!job||receivedPermitShare)return false;
+ const basis=permitBasis(formObject());let changed=false;
+ for(const role of jobRoles){const ref=job.shares[role];if(ref&&ref.basis!==basis){delete job.shares[role];clearRoleForm(role);changed=true}}
+ if(changed){$("#finalPermitApproved").checked=false;setPermitSyncStatus("작업 내용이 변경되어 기존 공유 승인을 해제했습니다. 다시 공유하세요.");}
+ return changed;
+}
+async function refreshPermitSignatures(manual=false){
+ if(permitSyncBusy)return false;
+ const job=activePermitJob,rx=receivedPermitShare;
+ if(!job&&!rx)return false;
+ if(job&&invalidateChangedShares()){savePermit();renderApprovalWorkflow();}
+ if(!rx&&!Object.keys(job.shares).length){if(manual)setPermitSyncStatus("아직 공유한 부서가 없습니다.");return true}
+ if(rx&&!rx.id){setPermitSyncStatus("이전 방식의 공유 링크입니다. 작성자에게 새 링크를 요청하세요.");return false}
+ permitSyncBusy=true;renderPermitSyncControls();
+ let ok=true,changed=false;
+ try{
+   const site=String(currentPermitContext()?.s?.manageNo||"");
+   const refs=rx?[[rx.target,rx]]:Object.entries(job.shares);
+   for(const [role,ref] of refs){
+     const data=await fetchPermitShareRecord(ref.id);
+     if(activePermitJob!==job||receivedPermitShare!==rx)return false;
+     if(job&&(job.shares[role]!==ref||ref.basis!==permitBasis(formObject())))return false;
+     const o=verifyShareRecord(data,ref,role,site);
+     if(!roleSignature(o,role))continue;
+     const local=formObject();
+     if(roleFields(role).some(k=>String(local[k]??"")!==String(o[k]??""))){
+       if(job&&role==="manage"&&job.shares.coop&&hasSign("manage")){
+         delete job.shares.coop;clearRoleForm("coop");$("#finalPermitApproved").checked=false;
+       }
+       syncRoleForm(role,o);signPads[role]?.load();$("#finalPermitApproved").checked=false;changed=true;
+     }
+   }
+   if(job&&changed){savePermit();window.schedulePermitStatus?.(20);}
+   setPermitSyncStatus(rx?(hasSign(rx.target)?"서명 완료 · 서버 저장 확인":"서명 대기 · 서버 반영 확인 중"):jobRoles.filter(r=>job.shares[r]).map(r=>(r==="manage"?"작업관리부서":"협조부서")+(hasSign(r)?" 서명 완료":" 서명 대기")).join(" · "));
+ }catch(e){ok=false;setPermitSyncStatus("서명 상태 조회 실패 · 다시 확인하세요.");if(manual)safeToast(e.message||"조회 실패","warn")}
+ finally{permitSyncBusy=false;renderApprovalWorkflow();window.schedulePermitStatus?.(20)}
+ return ok;
+}
+async function submitSharedSignature(role,paths){
+ const rx=receivedPermitShare;
+ if(!rx?.id||rx.target!==role||!permitRoleAllowed(role))throw new Error("새 공유 링크에서 해당 부서만 서명할 수 있습니다.");
+ if(!window.permitPrechecksComplete?.())throw new Error("필수 작업 전 정보를 확인할 수 없습니다. 작성자에게 재공유를 요청하세요.");
+ const form={};const fields=roleFields(role);
+ for(const k of fields.slice(0,3))form[k]=document.querySelector('#permitForm [name="'+k+'"]')?.value.trim()||"";
+ if(fields.slice(0,3).some(k=>!form[k]))throw new Error("부서·직책·성명을 먼저 입력하세요.");
+ form[role+"SignJson"]=JSON.stringify(paths);form[role+"SignAt"]=new Date().toISOString();
+ if(!validPermitSignature(form[role+"SignJson"]))throw new Error("서명을 입력해주세요.");
+ const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"permit_share_sign",shareId:rx.id,role,form})});
+ const d=await res.json().catch(()=>({}));
+ if(!res.ok||d.ok===false||d.error)throw new Error(d.error||"서명을 서버에 저장하지 못했습니다.");
+ if(receivedPermitShare!==rx)throw new Error("공유 화면이 변경되었습니다.");
+ setPermitSyncStatus("서명 전송 완료 · 서버 반영 확인 중");
+ await refreshPermitSignatures();
+ if(!hasSign(role))setPermitSyncStatus("서명 전송 완료 · 서버 조회 대기. 잠시 후 상태를 새로고침하세요.");
+}
+function permitPoll(){if(document.visibilityState==="hidden"||!document.body.classList.contains("safe-stage-permit"))return;if(receivedPermitShare||Object.keys(activePermitJob?.shares||{}).length)refreshPermitSignatures()}
+setInterval(permitPoll,8000);
+window.addEventListener("focus",permitPoll);
+document.addEventListener("visibilitychange",permitPoll);
+let permitEditTimer=0;
+function onPermitSourceEdit(e){
+ if(!activePermitJob||receivedPermitShare||!e.target.closest("#permitForm"))return;
+ clearTimeout(permitEditTimer);permitEditTimer=setTimeout(()=>{if(activePermitJob&&invalidateChangedShares()){savePermit();renderApprovalWorkflow();}},100);
+}
+document.addEventListener("input",onPermitSourceEdit);
+document.addEventListener("change",onPermitSourceEdit);
+
 function safeToast(message,type="info"){let el=$("#safeToast");if(!el){el=document.createElement("div");el.id="safeToast";el.className="safe-toast";document.body.appendChild(el)}el.textContent=message;el.className=`safe-toast show ${type}`;clearTimeout(window.__safeToastTimer);window.__safeToastTimer=setTimeout(()=>{el.className="safe-toast"},3300)}
 async function copyShareLink(text){try{await navigator.clipboard.writeText(text);safeToast("✓ 공유 링크를 복사했습니다. 카카오톡 대화방에 붙여넣으세요.","good");return true}catch(e){safeToast("공유 링크 복사에 실패했습니다. 휴대전화의 공유 기능을 이용하세요.","warn");return false}}
 async function sharePermitTo(target){
- const pc=currentPermitContext();if(!pc){safeToast("작업개소를 먼저 선택하세요.","warn");return}const{ctx}=pc,skipManage=ctx.group==="korail"||!ctx.manageDept;if(!hasSign("work")){safeToast("먼저 작업부서 담당자가 서명하세요.","warn");return}if(target==="manage"&&skipManage){safeToast("공사 사업소 직접작업은 작업관리부서 단계가 없습니다. 협조부서로 공유하세요.","warn");return}if(target==="coop"&&!skipManage&&!hasSign("manage")){safeToast("작업관리부서 서명을 먼저 받아야 합니다.","warn");return}
- savePermit();const to=target==="manage"?ctx.manageDept:ctx.coopDept;let shared;try{shared=await createPermitShareRecord(target)}catch(e){safeToast("공유용 허가서를 만들지 못했습니다. "+(e.message||e),"warn");return}
+ if(receivedPermitShare||permitSending||!activePermitJob)return;const pc=currentPermitContext();if(!pc){safeToast("작업개소를 먼저 선택하세요.","warn");return}const{ctx}=pc,skipManage=ctx.group==="korail"||!ctx.manageDept;if(!hasSign("work")){safeToast("먼저 작업부서 담당자가 서명하세요.","warn");return}if(target==="manage"&&skipManage){safeToast("공사 사업소 직접작업은 작업관리부서 단계가 없습니다. 협조부서로 공유하세요.","warn");return}if(target==="coop"&&!skipManage&&!hasSign("manage")){safeToast("작업관리부서 서명을 먼저 받아야 합니다.","warn");return}
+ if(!roleSignature(formObject(),"work")){safeToast("작업부서 최종허가자 성명과 직접 서명을 먼저 확인하세요.","warn");return}if(!window.permitPrechecksComplete?.()){safeToast("기본정보·측정·안전조치·작업자 서명을 먼저 확인하세요.","warn");return}
+ const job=activePermitJob,basis=permitBasis(formObject());if(job.shares[target]&&job.shares[target].basis===basis){await refreshPermitSignatures();if(hasSign(target)){safeToast("이미 서명 완료된 부서입니다.","good");return}}
+ let shared;const to=target==="manage"?ctx.manageDept:ctx.coopDept;
+ permitSending=true;renderPermitSyncControls();
+ try{
+   const old=job.shares[target];
+   if(old&&old.basis===basis){shared={...old,url:`${appBaseUrl()}?permitShare=${encodeURIComponent(old.id)}&v=41-6A`}}
+   else{
+     if(!savePermit())throw new Error("작업허가서 저장 실패");
+     shared=await createPermitShareRecord(target);
+     if(activePermitJob!==job||basis!==permitBasis(formObject()))throw new Error("작성 내용이 변경되었습니다. 다시 공유하세요.");
+     if(Object.entries(permitForms).some(([k,v])=>k!=="job:"+job.id&&Object.values(v?.__job?.shares||{}).some(x=>shared.permitId&&x.permitId===shared.permitId)))throw new Error("다른 작업의 서버 문서가 반환되었습니다. 서버 설정을 확인하세요.");
+     job.shares[target]={id:shared.id,permitId:shared.permitId,revision:shared.revision,basis,snapshot:permitSnapshot(formObject(),target)};
+     clearRoleForm(target);$("#finalPermitApproved").checked=false;savePermit();
+   }
+ }catch(e){safeToast("공유용 허가서를 만들지 못했습니다. "+(e.message||e),"warn");return}finally{permitSending=false;renderApprovalWorkflow()}
+
  const title=`KORAIL 밀폐 SAFE PASS · ${target==="manage"?"작업관리부서":"협조부서"} 서명 요청`;const desc=`${pc.s.site} · ${pc.s.detailName}
 작업부서 ${ctx.workDept} → ${to}`;const thumb=new URL("share-thumbnail.png",appBaseUrl()).href;const plain=`${title}
 ${desc}
@@ -1668,15 +1838,14 @@ ${shared.url}`;
 $("#shareToManageBtn")?.addEventListener("click",()=>sharePermitTo("manage"));$("#shareToCoopBtn")?.addEventListener("click",()=>sharePermitTo("coop"));
 function loadSignPadsFromHidden(){["work","manage","coop"].forEach(r=>signPads[r]?.load());renderApprovalWorkflow()}
 function loadGasFromPermitObject(o={}){gasRounds=parseGasRounds(o.gasRoundsJson||$("#gasRoundsJson")?.value||"");gasMeasure=parseGasMeasure(o.gasMeasureJson||$("#gasMeasureJson")?.value||"");renderGasMeasure();renderGasRoundHistory();syncGasToSignal()}
-async function applySharedPermitPayload(payload){
+async function applySharedPermitPayload(payload,shareId="",serverPermitId=""){
  if(!payload||!['manage','coop'].includes(payload.target)||!payload.form||typeof payload.form!=='object'||Array.isArray(payload.form))throw new Error("공유 허가서 형식이 올바르지 않습니다.");
  const matches=payload.manageNo?spaces.filter(x=>String(x.manageNo)===String(payload.manageNo)):spaces.filter(x=>x.id===Number(payload.spaceId));
  if(matches.length!==1)throw new Error("해당 작업개소를 정확히 찾을 수 없습니다.");
  const s=matches[0];
  setWorkerContextForSpace(s,payload.workerGroup,payload.workDept);
  fieldSelectedId=selectedId=permitSelectedId=s.id;
- permitForms[permitKey(s)]=payload.form;
- localStorage.setItem(PERMIT_KEY,JSON.stringify(permitForms));
+ activePermitJob=null;receivedPermitShare={id:shareId,target:payload.target,permitId:serverPermitId,basis:permitBasis(payload.form)};
  $("#permitSpaceSearch").value=`${s.site} · ${s.detailName} · ${s.manageNo}`;
  fillPermit(payload.form);loadGasFromPermitObject(payload.form);loadSignPadsFromHidden();
  // Enter the existing permit view; do not mark TBM stages or approvals as complete.
@@ -1718,19 +1887,19 @@ async function importPermitFromHash(){
  const status=sharedPermitStatus("공유된 시험용 문서와 요청 부서를 확인하고 있습니다.");
  try{
   const params=new URLSearchParams(location.search);
-  let payload;
+  let payload,shareId="",serverPermitId="";
   if(params.has("permitShare")){
-   const shareId=params.get("permitShare");
+   shareId=params.get("permitShare");
    if(!shareId)throw new Error("공유 링크가 불완전합니다. 원본 링크를 다시 받아주세요.");
    if(!SAFE_AI_ENDPOINT)throw new Error("Cloudflare Worker 주소가 없습니다.");
    const res=await fetch(`${SAFE_AI_ENDPOINT.replace(/\/$/,"")}/permit-share?id=${encodeURIComponent(shareId)}`,{cache:"no-store"});
    const d=await res.json().catch(()=>({}));
    if(!res.ok||!d?.payload)throw new Error("공유 문서를 조회하지 못했습니다. 링크 또는 서버 연결을 확인하세요.");
-   payload=d.payload;
+   payload=d.payload;serverPermitId=d.permitId||"";
   }else{
    payload=JSON.parse(b64urlDecode(location.hash.slice(8)));
   }
-  await applySharedPermitPayload(payload);
+  await applySharedPermitPayload(payload,shareId,serverPermitId);
   status.remove();
  }catch(e){console.error("공유 허가서 불러오기 실패");sharedPermitStatus(e.message||"공유 링크 또는 서버 연결을 확인하세요.",true);}
  finally{sharedPermitImportBusy=false;}
@@ -1747,7 +1916,7 @@ function workerPrintRows(v,label){let a=[];try{a=typeof v==="string"?JSON.parse(
 function allGasRoundsForPrint(){const list=gasRounds.map(r=>cloneJson(r));if(gasCurrentHasData()){const cur=cloneJson(gasMeasure);cur.round=list.length+1;cur.eval=currentGasOverallEval();list.push(cur)}return list}
 function gasRoundsPrintHtml(){const rounds=allGasRoundsForPrint();if(!rounds.length)return `<div class="print-empty">가스측정 기록 없음</div>`;return rounds.map(r=>{const rows=(r.selected||[]).slice().sort((a,b)=>a-b).map(n=>{const x=r.readings?.[n]||{};const ev=gasPointEval(x);return `<tr><td>P${n} ${esc(GAS_POINT_LABELS[n-1]||"")}</td><td>${esc(x.o2??"")}</td><td>${esc(x.h2s??"")}</td><td>${esc(x.co??"")}</td><td>${esc(x.co2??"")}</td><td>${ev==="ok"?"적정":ev==="bad"?"부적정":"확인필요"}</td></tr>`}).join("");return `<div class="print-gas-round"><div class="print-gas-round-head"><b>${r.round||""}회차</b><span>${esc(fmtPrintDate(r.meta?.measuredAt)||"시간 미입력")} · 측정자 ${esc(r.meta?.measurer||"-")} · 측정기 ${esc(r.meta?.device||"-")}</span></div><table><thead><tr><th>지점</th><th>O₂(%)</th><th>H₂S(ppm)</th><th>CO(ppm)</th><th>CO₂(%)</th><th>평가</th></tr></thead><tbody>${rows||`<tr><td colspan="6">측정값 없음</td></tr>`}</tbody></table></div>`}).join("")}
 function renderPrintPermitSheet(){syncGasHidden();syncWorkerSignsHidden();const o=formObject();const pc=currentPermitContext();const s=pc?.s,ctx=pc?.ctx||{};let sheet=$("#printPermitSheet");if(!sheet){sheet=document.createElement("section");sheet.id="printPermitSheet";sheet.className="print-permit-sheet";document.body.appendChild(sheet)}const checklist=PERMIT_CHECKS.map((r,i)=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${o.need?.[i]?"✓":""}</td><td>${o.ok?.[i]?"✓":""}</td></tr>`).join("");sheet.innerHTML=`<div class="print-form-title">밀폐공간작업 출입 허가서</div><table class="print-main"><tr><th>허가일자</th><td>${esc(o.permitDate||"")}</td><th>신청부서</th><td>${esc(o.appDept||"")}</td><th>직책/성명</th><td>${esc([o.appTitle,o.appName].filter(Boolean).join(" / "))}</td></tr><tr><th>작업일시</th><td colspan="5">${esc(fmtPrintDate(o.startAt))} ~ ${esc(fmtPrintDate(o.endAt))}</td></tr><tr><th>작업장소</th><td colspan="5">${esc(o.place||[s?.site,s?.detailName].filter(Boolean).join(" · "))}</td></tr><tr><th>작업내용</th><td colspan="5">${esc(o.workContent||"")}</td></tr><tr><th>내부 연락방법</th><td colspan="5">${esc(o.contact||"")}</td></tr></table><div class="print-note">출입허가는 최대 8시간까지 유효하며, 지정된 장소와 시간 및 필요한 안전보건조치를 확인한 경우에만 출입을 허가합니다.</div><table class="print-check"><thead><tr><th>구분</th><th>안전보건조치 요구사항</th><th>필요</th><th>확인</th></tr></thead><tbody>${checklist}</tbody></table><table class="print-main print-extra"><tr><th>특별조치 필요사항</th><td colspan="5">${esc(o.specialNotes||"")}</td></tr><tr><th>작업 일시중지 시간</th><td>${esc(o.pausePeriod||"")}</td><th>재개 전 안전조치</th><td colspan="3">${esc(o.resumeCheck||"")}</td></tr><tr><th>작업완료 상태</th><td colspan="5">${esc(o.completion||"")}</td></tr>${workerPrintRows(o.entryWorkersJson,"입장 작업자")}${workerPrintRows(o.exitWorkersJson,"퇴장 작업자")}<tr><th>작업관리감독자</th><td>${esc([o.supervisorTitle,o.supervisorName].filter(Boolean).join(" / "))}</td><th>감시인</th><td>${esc([o.watcherTitle,o.watcherName].filter(Boolean).join(" / "))}</td><th>관련부서 협조</th><td>${esc([o.coopDept,o.coopTitle,o.coopName].filter(Boolean).join(" / "))}</td></tr></table><div class="print-approvals"><div><b>작업부서 승인</b><span>${esc(ctx.workDept||o.workApproveDept||"")}</span><span>${esc([o.workApproveTitle,o.workApproveName].filter(Boolean).join(" / "))}</span>${signSvgFromJson(o.workSignJson)}</div><div><b>작업관리부서 승인</b><span>${esc(ctx.group==="korail"?"해당 없음":ctx.manageDept||o.manageApproveDept||"")}</span><span>${ctx.group==="korail"?"":esc([o.manageApproveTitle,o.manageApproveName].filter(Boolean).join(" / "))}</span>${signSvgFromJson(o.manageSignJson)}</div><div><b>협조부서 확인</b><span>${esc(ctx.coopDept||"")}</span><span>${esc([o.coopTitle,o.coopName].filter(Boolean).join(" / "))}</span>${signSvgFromJson(o.coopSignJson)}</div></div><div class="print-gas-title">산소·유해가스 농도 측정·평가 기록</div>${gasRoundsPrintHtml()}`;return sheet}
-function printPermitAsPdf(){savePermit();renderPrintPermitSheet();safeToast("인쇄 화면에서 ‘PDF로 저장’을 선택하세요.","good");setTimeout(()=>window.print(),120)}
+async function printPermitAsPdf(){if(receivedPermitShare)return;if(!activePermitJob){safeToast("작업허가서를 먼저 작성하세요.","warn");return}if(!await refreshPermitSignatures(true)){safeToast("서명 서버 연결을 확인한 뒤 다시 시도하세요.","warn");return}if(!$("#finalPermitApproved").checked||!window.permitPrechecksComplete?.()){safeToast("필수 확인 및 부서 서명 완료 후 최종 확인하고 저장하세요.","warn");return}if(!savePermit())return;renderPrintPermitSheet();safeToast("인쇄 화면에서 ‘PDF로 저장’을 선택하세요.","good");setTimeout(()=>window.print(),120)}
 window.addEventListener("beforeprint",renderPrintPermitSheet);if($("#permitPrintBtn"))$("#permitPrintBtn").onclick=printPermitAsPdf;$("#permitPdfBtn")?.addEventListener("click",printPermitAsPdf);
 
 /* ===== 반기 밀폐공간 비상대응 훈련 시나리오 ===== */
@@ -2136,6 +2305,7 @@ requestAnimationFrame(()=>{
  }
  function showStepAlert(step,state){const slide=$q(`.permit-wizard-slide[data-step="${step}"]`);if(!slide)return;let box=slide.querySelector('.permit-step-alert');if(!box){box=document.createElement('div');box.className='permit-step-alert';const prog=slide.querySelector('.permit-step-progress')||slide.querySelector('.permit-step-head');(prog||slide).insertAdjacentElement(prog?'afterend':'afterbegin',box)}box.innerHTML=`<strong>⚠ 다음 단계로 가기 전 확인</strong>${state.message||'필수항목을 확인해주세요.'}`;box.classList.add('show');setTimeout(()=>box.scrollIntoView({behavior:'smooth',block:'center'}),40)}
  function validatePermitStep(step,show=true){clearInvalid();const st=permitStepState(step);const pass=st.status==='done'||(step===3&&st.status==='warn');if(!pass&&show){markInvalid(st.fields||[]);showStepAlert(step,st)}return pass}
+ window.permitPrechecksComplete=()=>[0,1,2,3].every(i=>validatePermitStep(i,false));
  function canAdvanceTo(target){if(target<=wizardIndex)return true;for(let s=wizardIndex;s<target;s++){if(!validatePermitStep(s,true))return false}return true}
  let permitPageScrollToken=0;
  function resetPermitPageTop(index,opts={}){
@@ -2170,7 +2340,7 @@ requestAnimationFrame(()=>{
      const current=$q('.permit-wizard-tab.active');
      if(current?.dataset.permitStep!=='4')return;
      const card=$q(target==='manage'?'#manageApprovalCard':'#coopApprovalCard');
-     if(card&&!card.classList.contains('skip'))card.scrollIntoView({behavior:'auto',block:'start'});
+     if(card&&!card.classList.contains('skip'))($q(target==='manage'?'#manageApproverFields':'#coopApproverFields')||card).scrollIntoView({behavior:'auto',block:'start'});
    },180);
    return destination;
  };
@@ -2179,7 +2349,7 @@ requestAnimationFrame(()=>{
  window.schedulePermitStatus=schedulePermitStatus;
  function initPermitWizard(){const form=$q('#permitForm');if(!form||$q('#permitWizardTrack'))return;const title=$q('.permit-title',form),grids=$$q(':scope > .permit-grid',form),basicGrid=grids[0],extraGrid=grids[1],note=$q(':scope > .permit-note',form),duration=$q('#permitDuration',form),gas=$q('#gasPermitBox',form),table=$q(':scope > .permit-table-wrap',form),workers=$q(':scope > .worker-lines',form),bottom=$q(':scope > .permit-bottom',form),approval=$q('#approvalWorkflow',form),finalCheck=$q(':scope > .final-check',form);if(!basicGrid||!gas||!table||!workers||!approval)return;
    const nav=document.createElement('div');nav.className='permit-wizard-nav';nav.innerHTML=['① 기본정보','② 가스측정','③ 안전조치','④ 입·퇴장','⑤ 승인·공유'].map((x,i)=>`<button type="button" class="permit-wizard-tab ${i===0?'active':''}" data-permit-step="${i}">${x}</button>`).join('');
-   const track=document.createElement('div');track.id='permitWizardTrack';track.className='permit-wizard-track';const defs=[['기본정보','작업장·시간·신청자',[basicGrid,note,duration]],['가스농도 측정','측정값 직접입력',[gas]],['안전조치','필요·확인 체크',[table,extraGrid]],['입장·퇴장','작업자별 기록',[workers]],['승인·공유','부서 서명·카카오톡',[bottom,approval,finalCheck]]];defs.forEach(([h,sub,nodes],i)=>{const slide=document.createElement('section');slide.className='permit-wizard-slide';slide.dataset.step=i;slide.innerHTML=`<div class="permit-step-head"><b>${h}</b><span>${sub}</span></div>`;nodes.filter(Boolean).forEach(n=>slide.appendChild(n));track.appendChild(slide)});
+   const track=document.createElement('div');track.id='permitWizardTrack';track.className='permit-wizard-track';const defs=[['기본정보','작업장·시간·신청자',[basicGrid,note,duration]],['가스농도 측정','측정값 직접입력',[gas]],['안전조치','필요·확인 체크',[table,extraGrid]],['입장·퇴장','작업자별 기록',[workers]],['승인·공유','부서 서명·카카오톡',[bottom,approval,finalCheck]]];defs.forEach(([h,sub,nodes],i)=>{const slide=document.createElement('section');slide.className='permit-wizard-slide';slide.dataset.step=i;slide.innerHTML=`<div class="permit-step-head"><b>${h}</b><span>${sub}</span></div>`;nodes.filter(Boolean).forEach(n=>slide.appendChild(n));if(i===0){const jobs=document.createElement("div");jobs.id="permitJobTools";jobs.innerHTML='<button type="button" id="permitFreshJob">새 작업허가서 시작</button><label for="permitSavedJob">저장한 작업 이어서 / 열람</label><select id="permitSavedJob"><option value="">저장한 작업 선택</option></select>';slide.insertBefore(jobs,slide.children[1]||null)}track.appendChild(slide)});
    const controls=document.createElement('div');controls.className='permit-wizard-controls';controls.innerHTML='<button type="button" class="permit-prev" id="permitWizardPrev">← 이전</button><button type="button" class="permit-next" id="permitWizardNext">다음 →</button>';title.after(nav,track,controls);
    $$q('[data-permit-step]',nav).forEach(b=>b.onclick=()=>goPermitWizardStep(Number(b.dataset.permitStep)));
    $q('#permitWizardPrev').onclick=()=>goPermitWizardStep(wizardIndex-1);
@@ -2187,18 +2357,21 @@ requestAnimationFrame(()=>{
    let timer;track.addEventListener('scroll',()=>{if(wizardBusy)return;clearTimeout(timer);timer=setTimeout(()=>{const left=track.scrollLeft;let best=0,dist=Infinity;$$q('.permit-wizard-slide',track).forEach((el,i)=>{const d=Math.abs(el.offsetLeft-left);if(d<dist){dist=d;best=i}});if(best>wizardIndex&&!validatePermitStep(wizardIndex,true)){goPermitWizardStep(wizardIndex,{force:true});return}const changed=best!==wizardIndex;wizardIndex=best;$$q('.permit-wizard-tab').forEach((b,n)=>b.classList.toggle('active',n===best));updatePermitWizardStatus();if(changed)resetPermitPageTop(best)},90)});
    form.addEventListener('input',()=>schedulePermitStatus(180),{passive:true});form.addEventListener('change',()=>schedulePermitStatus(30));
    updatePermitWizardStatus();
+   $q("#permitFreshJob").onclick=()=>{const pc=currentPermitContext();if(pc&&!receivedPermitShare&&confirm("현재 작업 화면을 초기화하고 신규 작업을 시작할까요? 필요한 기존 기록은 먼저 저장하세요.")){if(activePermitJob&&!savePermit())return;loadPermitForSpace(pc.s)}};
+   $q("#permitSavedJob").onchange=e=>{if(e.target.value)openSavedPermitJob(e.target.value)};
+   updateJobPicker();renderPermitSyncControls();
  }
  let sigTarget=null,sigPaths=[],drawing=false,currentPath=null;const modal=$q('#signatureModal'),bigCanvas=$q('#signatureLargeCanvas');
  function sigContext(){if(!bigCanvas)return null;const c=bigCanvas.getContext('2d');c.lineCap='round';c.lineJoin='round';c.lineWidth=6;c.strokeStyle='#111';return c}
  function drawPaths(){const c=sigContext();if(!c)return;c.clearRect(0,0,bigCanvas.width,bigCanvas.height);sigPaths.forEach(p=>{if(!p?.length)return;c.beginPath();c.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)c.lineTo(p[i][0],p[i][1]);c.stroke()})}
  function compactSigPaths(paths,maxPts=140){return (Array.isArray(paths)?paths:[]).map(p=>{if(!Array.isArray(p)||p.length<=maxPts)return Array.isArray(p)?p.map(pt=>[pt[0],pt[1]]):[];const step=Math.ceil(p.length/maxPts),out=[];for(let i=0;i<p.length;i+=step)out.push([p[i][0],p[i][1]]);const last=p[p.length-1];if(out.length&&last&&(out[out.length-1][0]!==last[0]||out[out.length-1][1]!==last[1]))out.push([last[0],last[1]]);return out})}
  function modalPos(e){const r=bigCanvas.getBoundingClientRect();return[(e.clientX-r.left)*bigCanvas.width/r.width,(e.clientY-r.top)*bigCanvas.height/r.height]}
- function openSig(target,title,paths){if(target?.kind==='approval'&&isApprovalRoleSkipped(target.role))return;sigTarget=target;sigPaths=compactSigPaths(paths||[]);$q('#signatureModalTitle').textContent=title||'서명';modal.classList.add('open');modal.setAttribute('aria-hidden','false');requestAnimationFrame(drawPaths)}
+ function openSig(target,title,paths){if(receivedPermitShare&&target?.kind!=="approval")return;if(target?.kind==='approval'&&!permitRoleAllowed(target.role))return;sigTarget=target;sigPaths=compactSigPaths(paths||[]);$q('#signatureModalTitle').textContent=title||'서명';modal.classList.add('open');modal.setAttribute('aria-hidden','false');requestAnimationFrame(drawPaths)}
  function closeSig(){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');drawing=false;currentPath=null;sigTarget=null}
  bigCanvas?.addEventListener('pointerdown',e=>{e.preventDefault();try{bigCanvas.setPointerCapture(e.pointerId)}catch(_){}drawing=true;const p=modalPos(e);currentPath=[p];sigPaths.push(currentPath)});bigCanvas?.addEventListener('pointermove',e=>{if(!drawing||!currentPath)return;e.preventDefault();const p=modalPos(e),prev=currentPath[currentPath.length-1];const dx=p[0]-prev[0],dy=p[1]-prev[1];if(dx*dx+dy*dy<16)return;currentPath.push(p);const c=sigContext();if(!c)return;c.beginPath();c.moveTo(prev[0],prev[1]);c.lineTo(p[0],p[1]);c.stroke()});['pointerup','pointercancel'].forEach(ev=>bigCanvas?.addEventListener(ev,()=>{drawing=false;currentPath=null}));$q('#signatureModalClear')?.addEventListener('click',()=>{drawing=false;currentPath=null;sigPaths=[];drawPaths()});$q('#signatureModalCancel')?.addEventListener('click',closeSig);
- $q('#signatureModalSave')?.addEventListener('click',()=>{if(!sigPaths.some(p=>p.length>1)){alert('서명을 입력해주세요.');return}const savedPaths=compactSigPaths(sigPaths);if(sigTarget?.kind==='approval'){const role=sigTarget.role;if(isApprovalRoleSkipped(role)){closeSig();return}const hidden=$q('#'+role+'SignJson'),at=$q('#'+role+'SignAt');if(hidden)hidden.value=JSON.stringify(savedPaths);if(at)at.value=new Date().toISOString();try{signPads[role]?.load();renderApprovalWorkflow()}catch(e){};refreshApprovalSignButtons()}if(sigTarget?.kind==='worker'){const{type,index}=sigTarget,rec=workerSigns?.[type]?.[index];if(rec){rec.paths=savedPaths;rec.signedAt=new Date().toISOString();rec.source='';syncWorkerSignsHidden();renderWorkerSigns(type);if(type==='entry')renderEntryCopyPicker()}}closeSig();schedulePermitStatus(20)});modal?.addEventListener('click',e=>{if(e.target===modal)closeSig()});
+ $q('#signatureModalSave')?.addEventListener('click',async()=>{if(!sigPaths.some(p=>p.length>1)){alert('서명을 입력해주세요.');return}const savedPaths=compactSigPaths(sigPaths);if(sigTarget?.kind==='approval'){const role=sigTarget.role;if(!permitRoleAllowed(role)){closeSig();return}if(receivedPermitShare){const btn=$q("#signatureModalSave");if(btn.disabled)return;btn.disabled=true;try{await submitSharedSignature(role,savedPaths);closeSig()}catch(e){alert(e.message||"서명 전송 실패. 다시 시도하세요.")}finally{btn.disabled=false}return}const hidden=$q('#'+role+'SignJson'),at=$q('#'+role+'SignAt');if(hidden)hidden.value=JSON.stringify(savedPaths);if(at)at.value=new Date().toISOString();try{signPads[role]?.load();renderApprovalWorkflow()}catch(e){};refreshApprovalSignButtons()}if(sigTarget?.kind==='worker'){const{type,index}=sigTarget,rec=workerSigns?.[type]?.[index];if(rec){rec.paths=savedPaths;rec.signedAt=new Date().toISOString();rec.source='';syncWorkerSignsHidden();renderWorkerSigns(type);if(type==='entry')renderEntryCopyPicker()}}closeSig();schedulePermitStatus(20)});modal?.addEventListener('click',e=>{if(e.target===modal)closeSig()});
  function approvalPaths(role){try{return JSON.parse($q('#'+role+'SignJson')?.value||'[]')}catch(e){return[]}}
- function refreshApprovalSignButtons(){['work','manage','coop'].forEach(role=>{const card=$q('#'+role+'ApprovalCard');if(!card)return;let btn=card.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';card.querySelector('.sign-pad')?.appendChild(btn)}const signed=approvalPaths(role).some(p=>p?.length>1);btn.disabled=isApprovalRoleSkipped(role);btn.textContent=btn.disabled?'해당 없음 · 서명 생략':signed?'✓ 서명 완료 · 다시 서명':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'approval',role},role==='work'?'작업부서 담당자 서명':role==='manage'?'작업관리부서 승인 서명':'협조부서 확인 서명',approvalPaths(role))})}
+ function refreshApprovalSignButtons(){['work','manage','coop'].forEach(role=>{const card=$q('#'+role+'ApprovalCard');if(!card)return;let btn=card.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';card.querySelector('.sign-pad')?.appendChild(btn)}const signed=approvalPaths(role).some(p=>p?.length>1);btn.disabled=!permitRoleAllowed(role);btn.textContent=isApprovalRoleSkipped(role)?'해당 없음 · 서명 생략':signed?'✓ 서명 완료':btn.disabled?'공유받은 부서 서명 대기':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'approval',role},role==='work'?'작업부서 담당자 서명':role==='manage'?'작업관리부서 승인 서명':'협조부서 확인 서명',approvalPaths(role))})}
  function attachWorkerPopupButton(type,i){
    const canvas=$q('#'+type+'WorkerCanvas'+i),rec=(typeof workerSigns!=="undefined"?workerSigns?.[type]?.[i]:null);if(!canvas||!rec)return;const pad=canvas.closest('.worker-mini-pad');if(!pad)return;let btn=pad.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';pad.appendChild(btn)}const linked=type==='exit'&&rec.source==='entry';btn.disabled=linked;btn.textContent=linked?'✓ 입장 서명 사용':workerSignedLocal(rec)?'✓ 서명 완료 · 다시 서명':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'worker',type,index:i},`${workerLabel(type)} 작업자 ${i+1} 서명`,rec.paths||[])
  }
@@ -3622,7 +3795,18 @@ sync();
 html:has(body.safe-stage-permit){overflow-anchor:none}
 }
 </style>
-</body>
+<style id="sp-416a">
+#permitJobTools,#permitSyncControls{display:grid;gap:8px;margin:10px 0}
+#permitJobTools button,#permitJobTools select,#permitRefreshSigns{min-height:46px;width:100%;border:1px solid #9bb2c4;border-radius:9px;background:#e9f2f8;color:#153654;font-size:16px;font-weight:750}
+#permitJobTools label,#permitSyncStatus{font-size:14px;font-weight:700;color:#34495e}
+#approvalWorkflow .signature-open-btn{display:block}
+#permitForm .sp416-sign-now{width:100%;min-height:48px;margin-top:10px;background:#17558b;color:#fff;font-size:16px;font-weight:800;border:0;border-radius:9px}
+#permitForm .sp416-sign-now[hidden]{display:none!important}
+#manageApproverFields,#coopApproverFields{scroll-margin-top:calc(var(--sp415b-height,60px) + 12px)}
+#approvalWorkflow .signature-open-btn:disabled,#permitForm .sp416-locked{background:#e6e9ed!important;color:#5b6570!important}
+#permitJobTools[hidden],#permitSyncControls[hidden]{display:none!important}
+@media print{#permitJobTools,#permitSyncControls{display:none!important}}
+</style></body>
 </html>
 
 
