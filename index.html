@@ -721,7 +721,6 @@ body.safe-stage-permit #view-permit .permit-actions{position:static!important;in
   <div class="gas-round-toolbar"><div><b id="gasRoundLabel">현재 측정 · 1회차</b><span>환기 후 재측정이나 작업 중 추가 측정을 회차별로 계속 기록할 수 있습니다.</span></div><button type="button" id="gasAddRoundBtn">＋ 현재 회차 저장 · 재측정 추가</button></div>
   <div id="gasRoundHistory" class="gas-round-history"></div>
   <div class="gas-standard"><b>공단 안내 적정공기 기준:</b> 산소 18% 이상 23.5% 미만 · 일산화탄소(CO) 30ppm 미만 · 이산화탄소(CO₂) 1.5% 미만 · 황화수소(H₂S) 10ppm 미만. 측정은 면적·깊이를 고려해 내부를 골고루 실시하고 작업자의 호흡 위치를 중심으로 확인합니다. <b>측정자·일시·장소·적정공기 여부 등 측정·평가 기록은 사내 기록관리 절차에 따라 보존하세요.</b></div>
-  <div class="gas-camera-guide"><b>📷 사진·카메라 자동입력</b> · 각 측정지점(P1~P9)에서 가스측정기 <b>표시부만 화면 가득</b> 찍거나 기존 사진을 선택하면 AI가 O₂·H₂S·CO·CO₂ 수치를 읽어 입력칸에 자동 입력합니다. <b>자동입력 값은 작업자가 실제 계기판과 대조해 ‘측정값 확인’을 눌러야 안전신호등 판정에 반영됩니다.</b> 사람·문서가 함께 나오지 않도록 측정기 화면만 촬영하세요.</div>
   <div class="gas-meta">
     <label>측정자<input id="gasMeasurer" type="text" placeholder="성명"></label>
     <label>측정일시<input id="gasMeasuredAt" type="datetime-local"></label>
@@ -1588,46 +1587,20 @@ function currentGasOverallEval(){return evaluateGasMeasure(gasMeasure)}
 function gasOverallEval(){if(gasCurrentHasData())return currentGasOverallEval();const last=gasRounds[gasRounds.length-1];return last?.eval||"wait"}
 function syncGasHidden(){gasMeasure.meta={measurer:$("#gasMeasurer")?.value||"",measuredAt:$("#gasMeasuredAt")?.value||"",device:$("#gasDevice")?.value||"",deviceCheck:$("#gasDeviceCheck")?.value||""};const h=$("#gasMeasureJson"),rh=$("#gasRoundsJson");if(h)h.value=JSON.stringify(gasMeasure);if(rh)rh.value=JSON.stringify(gasRounds)}
 function syncGasToSignal(){const s=spaces.find(x=>x.id===Number(permitSelectedId));if(!s)return;const c=getChecks(s),st=gasOverallEval();c.gas=st==="ok"?"yes":st==="bad"?"no":"unknown";saveChecks(s,c);if(fieldSelectedId===s.id)renderField()}
-let gasCameraBusyPoint=null;
 function gasSafeNumber(v){if(v===null||v===undefined||v==="")return"";const s=String(v).trim().replace(/,/g,"");return /^-?\d+(?:\.\d+)?$/.test(s)?s:""}
 function gasPendingEval(r){if(!r)return"wait";const vals=[r.o2,r.h2s,r.co,r.co2];if(vals.some(v=>v===""||v==null||!Number.isFinite(Number(v))))return"wait";const o2=Number(r.o2),h2s=Number(r.h2s),co=Number(r.co),co2=Number(r.co2);return(o2>=18&&o2<23.5&&h2s<10&&co<30&&co2<1.5)?"ok":"bad"}
 function gasLocalDateTime(){const d=new Date(),p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
-async function gasImageDataUrl(file){
- const raw=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=()=>reject(new Error("사진을 읽을 수 없습니다."));fr.readAsDataURL(file)});
- try{
-   const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("이미지를 열 수 없습니다."));im.src=raw});
-   const max=1600,scale=Math.min(1,max/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height));
-   const w=Math.max(1,Math.round((img.naturalWidth||img.width)*scale)),h=Math.max(1,Math.round((img.naturalHeight||img.height)*scale));
-   const cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(img,0,0,w,h);return cv.toDataURL("image/jpeg",.86)
- }catch(e){return raw}
-}
-async function captureGasPoint(n){
- if(!SAFE_AI_ENDPOINT){alert("카메라 수치 자동입력은 Cloudflare Workers AI 연결 후 사용할 수 있습니다. 현재는 측정값을 직접 입력해 주세요.");return}
- const input=document.createElement("input");input.type="file";input.accept="image/*";
- input.onchange=async()=>{const file=input.files?.[0];if(!file)return;gasCameraBusyPoint=n;renderGasMeasure();try{
-   const imageDataUrl=await gasImageDataUrl(file);
-   const res=await fetch(SAFE_AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"gas_vision",point:`P${n}`,imageDataUrl})});
-   const d=await res.json().catch(()=>({}));if(!res.ok)throw new Error(d?.error||`Workers AI 응답 ${res.status}`);if(!d.readable)throw new Error(d.notes||"측정기 표시값을 선명하게 읽지 못했습니다. 화면을 가까이에서 다시 촬영하세요.");
-   const r=gasMeasure.readings[n]=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""};
-   const found=[];for(const k of ["o2","h2s","co","co2"]){const v=gasSafeNumber(d[k]);if(v!==""){r[k]=v;found.push(k)}}
-   if(!found.length)throw new Error("O₂·H₂S·CO·CO₂ 수치를 확인하지 못했습니다. 측정기 표시부만 크게 다시 촬영하세요.");
-   r.aiPending=true;r.aiSource="camera";r.aiConfidence=d.confidence||"";r.aiNote=d.notes||"";r.aiAt=new Date().toISOString();r.aiConfirmedAt="";
-   if(!$("#gasMeasuredAt")?.value)$("#gasMeasuredAt").value=gasLocalDateTime();
-   syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow();
- }catch(e){const r=gasMeasure.readings[n]=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""};r.aiError=e.message||String(e);r.aiPending=false;syncGasHidden();renderGasMeasure();alert("사진 수치 인식에 실패했습니다. "+(e.message||String(e)))}finally{gasCameraBusyPoint=null;renderGasMeasure()}};
- input.click()
-}
 function confirmGasAiReading(n){const r=gasMeasure.readings[n];if(!r)return;const missing=[['o2','O₂'],['h2s','H₂S'],['co','CO'],['co2','CO₂']].filter(([k])=>gasSafeNumber(r[k])==="").map(x=>x[1]);if(missing.length){alert(`아직 입력되지 않은 값이 있습니다: ${missing.join(', ')}. 실제 측정기에서 확인하여 직접 입력한 뒤 확인하세요.`);return}if(!confirm(`P${n}의 O₂·H₂S·CO·CO₂ 값이 실제 가스측정기 표시와 동일한지 확인했습니까?`))return;r.aiPending=false;r.aiConfirmedAt=new Date().toISOString();r.aiError="";syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow()}
 function renderGasMeasure(){
  const grid=$("#gasPointGrid"),list=$("#gasReadingList");if(!grid||!list)return;
  ["gasMeasurer","gasMeasuredAt","gasDevice","gasDeviceCheck"].forEach((id,idx)=>{const el=$("#"+id);if(el){const k=["measurer","measuredAt","device","deviceCheck"][idx];el.value=gasMeasure.meta?.[k]||el.value||""}});
- grid.innerHTML=GAS_POINT_LABELS.map((lab,i)=>{const n=i+1,sel=gasMeasure.selected.includes(n),ev=sel?gasPointEval(gasMeasure.readings[n]):"",pending=!!gasMeasure.readings[n]?.aiPending;return`<button type="button" class="gas-point-btn ${sel?"selected":""} ${ev==="ok"?"complete":ev==="bad"?"fail":""}" data-gas-point="${n}">P${n}<span>${lab}${pending?" · AI확인대기":""}</span></button>`}).join("");
+ grid.innerHTML=GAS_POINT_LABELS.map((lab,i)=>{const n=i+1,sel=gasMeasure.selected.includes(n),ev=sel?gasPointEval(gasMeasure.readings[n]):"",pending=!!gasMeasure.readings[n]?.aiPending;return`<button type="button" class="gas-point-btn ${sel?"selected":""} ${ev==="ok"?"complete":ev==="bad"?"fail":""}" data-gas-point="${n}">P${n}<span>${lab}${pending?" · 값 확인 대기":""}</span></button>`}).join("");
  const selected=[...(gasMeasure.selected||[])].sort((a,b)=>a-b);const rowCov=new Set(selected.map(n=>Math.floor((n-1)/3))).size,colCov=new Set(selected.map(n=>(n-1)%3)).size;$("#gasPointCount").textContent=`선택 ${selected.length}개 · 상·중·하 ${rowCov}/3 · 좌·중·우 ${colCov}/3`;
- list.innerHTML=selected.length?selected.map(n=>{const r=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""},ev=gasPointEval(r),provisional=r.aiPending?gasPendingEval(r):ev,busy=gasCameraBusyPoint===n,aiClass=r.aiPending?"ai-pending":r.aiConfirmedAt?"ai-confirmed":"";const statusLabel=r.aiPending?"AI 값 확인 필요":ev==="ok"?"적정":ev==="bad"?"부적정":"입력중";const conf=r.aiConfidence?` · 인식신뢰 ${r.aiConfidence==="high"?"높음":r.aiConfidence==="medium"?"보통":"낮음"}`:"";const provisionalWarn=r.aiPending&&provisional==="bad"?"<b> · 기준 이탈 가능성 — 즉시 실제 계기판 확인</b>":"";return`<div class="gas-reading-card ${aiClass}"><h4><span>P${n} · ${GAS_POINT_LABELS[n-1]}</span><span class="gas-eval ${r.aiPending?"wait":ev}">${statusLabel}</span></h4><div class="gas-reading-fields"><label>O₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="o2" value="${esc(r.o2??"")}" placeholder="18~23.5"></label><label>H₂S (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="h2s" value="${esc(r.h2s??"")}" placeholder="<10"></label><label>CO (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co" value="${esc(r.co??"")}" placeholder="<30"></label><label>CO₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co2" value="${esc(r.co2??"")}" placeholder="<1.5"></label></div><div class="gas-camera-actions"><button type="button" class="gas-camera-btn" data-gas-camera="${n}" ${busy?"disabled":""}>${busy?'<span class="gas-camera-spinner"></span>AI가 표시값 읽는 중…':'📷 사진 또는 카메라로 측정값 입력'}</button>${r.aiPending?`<div class="gas-ai-status pending">⚠ <b>AI 자동입력값</b>${conf}${provisionalWarn}<br>${esc(r.aiNote||"실제 가스측정기 표시와 숫자·단위를 반드시 대조하세요.")}</div><button type="button" class="gas-ai-confirm" data-gas-confirm="${n}">✓ 실제 계기판과 대조 · 측정값 확인</button>`:r.aiConfirmedAt?`<div class="gas-ai-status confirmed">✅ 사진 인식값을 작업자가 실제 계기판과 대조하여 확인했습니다.</div>`:r.aiError?`<div class="gas-ai-status error">⚠ ${esc(r.aiError)}</div>`:""}<div class="gas-photo-note">선택한 사진은 수치 인식용으로만 전송하며 허가서·공유링크에는 저장하지 않습니다. AI가 읽지 못한 값은 직접 입력하세요.</div></div></div>`}).join(""):'<div style="font-size:11px;color:#66717d;padding:10px">왼쪽 9개 후보지점에서 먼저 측정할 위치를 선택하세요.</div>';
+ list.innerHTML=selected.length?selected.map(n=>{const r=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""},ev=gasPointEval(r),provisional=r.aiPending?gasPendingEval(r):ev,aiClass=r.aiPending?"ai-pending":r.aiConfirmedAt?"ai-confirmed":"";const statusLabel=r.aiPending?"값 확인 필요":ev==="ok"?"적정":ev==="bad"?"부적정":"입력중";const conf=r.aiConfidence?` · 인식신뢰 ${r.aiConfidence==="high"?"높음":r.aiConfidence==="medium"?"보통":"낮음"}`:"";const provisionalWarn=r.aiPending&&provisional==="bad"?"<b> · 기준 이탈 가능성 — 즉시 실제 계기판 확인</b>":"";return`<div class="gas-reading-card ${aiClass}"><h4><span>P${n} · ${GAS_POINT_LABELS[n-1]}</span><span class="gas-eval ${r.aiPending?"wait":ev}">${statusLabel}</span></h4><div class="gas-reading-fields"><label>O₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="o2" value="${esc(r.o2??"")}" placeholder="18~23.5"></label><label>H₂S (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="h2s" value="${esc(r.h2s??"")}" placeholder="<10"></label><label>CO (ppm)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co" value="${esc(r.co??"")}" placeholder="<30"></label><label>CO₂ (%)<input class="${r.aiPending?"ai-filled":""}" type="number" step="0.1" inputmode="decimal" data-gas-read="${n}" data-gas-key="co2" value="${esc(r.co2??"")}" placeholder="<1.5"></label></div><div class="gas-camera-actions">${r.aiPending?`<div class="gas-ai-status pending">⚠ <b>측정값 확인 필요</b>${conf}${provisionalWarn}<br>${esc(r.aiNote||"실제 가스측정기 표시와 숫자·단위를 반드시 대조하세요.")}</div><button type="button" class="gas-ai-confirm" data-gas-confirm="${n}">✓ 실제 계기판과 대조 · 측정값 확인</button>`:r.aiConfirmedAt?`<div class="gas-ai-status confirmed">✅ 실제 계기판과 측정값 대조 확인 완료</div>`:""}</div></div>`}).join(""):'<div style="font-size:11px;color:#66717d;padding:10px">왼쪽 9개 후보지점에서 먼저 측정할 위치를 선택하세요.</div>';
  $$('[data-gas-point]').forEach(b=>b.onclick=()=>{const n=Number(b.dataset.gasPoint);if(gasMeasure.selected.includes(n)){gasMeasure.selected=gasMeasure.selected.filter(x=>x!==n)}else{gasMeasure.selected.push(n);gasMeasure.readings[n]=gasMeasure.readings[n]||{o2:"",h2s:"",co:"",co2:""}}syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow()});
  $$('[data-gas-read]').forEach(inp=>inp.addEventListener('change',()=>{const n=Number(inp.dataset.gasRead),k=inp.dataset.gasKey;gasMeasure.readings[n]=gasMeasure.readings[n]||{};gasMeasure.readings[n][k]=inp.value;gasMeasure.readings[n].aiError="";syncGasHidden();renderGasMeasure();syncGasToSignal();renderApprovalWorkflow()}));
- $$('[data-gas-camera]').forEach(b=>b.onclick=()=>captureGasPoint(Number(b.dataset.gasCamera)));$$('[data-gas-confirm]').forEach(b=>b.onclick=()=>confirmGasAiReading(Number(b.dataset.gasConfirm)));
- const st=currentGasOverallEval(),badge=$("#gasOverall"),msg=$("#gasOverallMessage"),pendingCount=selected.filter(n=>gasMeasure.readings[n]?.aiPending).length;if(badge){badge.className="gas-eval "+st;badge.textContent=st==="ok"?"적정공기":st==="bad"?"부적정 · 작업중지":pendingCount?`AI값 확인 ${pendingCount}건`:"측정 확인 필요"}if(msg){msg.className="gas-overall "+st;msg.textContent=st==="ok"?`✅ ${selected.length}개 지점 측정값이 입력 기준 내 적정입니다. 작업 중에도 현장 기준에 따라 지속 측정·환기하세요.`:st==="bad"?"⛔ 한 곳 이상 적정공기 기준을 벗어났습니다. 작업을 시작하지 말고 환기·원인조치 후 재측정하세요.":pendingCount?`⚠ 카메라로 자동입력한 ${pendingCount}개 지점의 값이 아직 작업자 확인 전입니다. 실제 측정기 표시와 대조 후 ‘측정값 확인’을 누르세요.`:"⚠ 최소 3개 지점을 선택하되 상·중·하와 좌·중·우가 모두 포함되도록 하고, O₂·H₂S·CO·CO₂ 값을 입력하세요."}syncGasHidden()
+ $$('[data-gas-confirm]').forEach(b=>b.onclick=()=>confirmGasAiReading(Number(b.dataset.gasConfirm)));
+ const st=currentGasOverallEval(),badge=$("#gasOverall"),msg=$("#gasOverallMessage"),pendingCount=selected.filter(n=>gasMeasure.readings[n]?.aiPending).length;if(badge){badge.className="gas-eval "+st;badge.textContent=st==="ok"?"적정공기":st==="bad"?"부적정 · 작업중지":pendingCount?`측정값 확인 ${pendingCount}건`:"측정 확인 필요"}if(msg){msg.className="gas-overall "+st;msg.textContent=st==="ok"?`✅ ${selected.length}개 지점 측정값이 입력 기준 내 적정입니다. 작업 중에도 현장 기준에 따라 지속 측정·환기하세요.`:st==="bad"?"⛔ 한 곳 이상 적정공기 기준을 벗어났습니다. 작업을 시작하지 말고 환기·원인조치 후 재측정하세요.":pendingCount?`⚠ 아직 대조 확인하지 않은 지점이 ${pendingCount}개 있습니다. 실제 측정기 표시와 대조 후 ‘측정값 확인’을 누르세요.`:"⚠ 최소 3개 지점을 선택하되 상·중·하와 좌·중·우가 모두 포함되도록 하고, O₂·H₂S·CO·CO₂ 값을 입력하세요."}syncGasHidden()
 }
 function gasRoundSummary(r){const when=r?.meta?.measuredAt?String(r.meta.measuredAt).replace("T"," "):"시간 미입력";const state=r?.eval==="ok"?"✅ 적정":r?.eval==="bad"?"⛔ 부적정":"⚠ 확인필요";return `${r.round||""}회차 · ${when} · ${state} · ${(r.selected||[]).length}지점`}
 function renderGasRoundHistory(){const box=$("#gasRoundHistory"),label=$("#gasRoundLabel");if(label)label.textContent=`현재 측정 · ${gasRounds.length+1}회차`;if(!box)return;box.innerHTML=gasRounds.length?`<div class="gas-round-history-title">이전 측정 기록 ${gasRounds.length}회</div>${gasRounds.map(r=>`<div class="gas-round-history-item ${r.eval||"wait"}"><b>${esc(gasRoundSummary(r))}</b><span>${esc(r.meta?.measurer||"측정자 미입력")} · ${esc(r.meta?.device||"측정기 미입력")}</span></div>`).join("")}`:`<div class="gas-round-empty">첫 측정 회차입니다. 환기 후 재측정하거나 작업 중 추가 측정 시 아래 버튼으로 회차를 추가하세요.</div>`}
@@ -1988,6 +1961,13 @@ requestAnimationFrame(()=>{
 if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate:new Date().toISOString().slice(0,10)});importPermitFromHash()},140)};
 </script>
 
+<div class="signature-modal" id="signatureModal" aria-hidden="true">
+  <div class="signature-dialog" role="dialog" aria-modal="true" aria-labelledby="signatureModalTitle">
+    <div class="signature-head"><h3 id="signatureModalTitle">서명</h3><button type="button" id="signatureModalCancel" aria-label="서명 취소">취소</button></div><p>아래 큰 공간에 손가락으로 서명하세요.</p>
+    <canvas id="signatureLargeCanvas" class="signature-large-canvas" width="1000" height="420"></canvas>
+    <div class="signature-modal-tools"><button type="button" class="signature-modal-clear" id="signatureModalClear">지우기</button><button type="button" class="signature-modal-save" id="signatureModalSave">✓ 이 서명 사용</button></div>
+  </div>
+</div>
 <script>
 /* ===== 모바일 카드형 허가서 / 팝업 서명 UI + 단계별 필수확인 ===== */
 (function(){
@@ -2068,7 +2048,7 @@ if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate
  window.schedulePermitStatus=schedulePermitStatus;
  function initPermitWizard(){const form=$q('#permitForm');if(!form||$q('#permitWizardTrack'))return;const title=$q('.permit-title',form),grids=$$q(':scope > .permit-grid',form),basicGrid=grids[0],extraGrid=grids[1],note=$q(':scope > .permit-note',form),duration=$q('#permitDuration',form),gas=$q('#gasPermitBox',form),table=$q(':scope > .permit-table-wrap',form),workers=$q(':scope > .worker-lines',form),bottom=$q(':scope > .permit-bottom',form),approval=$q('#approvalWorkflow',form),finalCheck=$q(':scope > .final-check',form);if(!basicGrid||!gas||!table||!workers||!approval)return;
    const nav=document.createElement('div');nav.className='permit-wizard-nav';nav.innerHTML=['① 기본정보','② 가스측정','③ 안전조치','④ 입·퇴장','⑤ 승인·공유'].map((x,i)=>`<button type="button" class="permit-wizard-tab ${i===0?'active':''}" data-permit-step="${i}">${x}</button>`).join('');
-   const track=document.createElement('div');track.id='permitWizardTrack';track.className='permit-wizard-track';const defs=[['기본정보','작업장·시간·신청자',[basicGrid,note,duration]],['가스농도 측정','사진/카메라 또는 직접입력',[gas]],['안전조치','필요·확인 체크',[table,extraGrid]],['입장·퇴장','작업자별 기록',[workers]],['승인·공유','부서 서명·카카오톡',[bottom,approval,finalCheck]]];defs.forEach(([h,sub,nodes],i)=>{const slide=document.createElement('section');slide.className='permit-wizard-slide';slide.dataset.step=i;slide.innerHTML=`<div class="permit-step-head"><b>${h}</b><span>${sub}</span></div>`;nodes.filter(Boolean).forEach(n=>slide.appendChild(n));track.appendChild(slide)});
+   const track=document.createElement('div');track.id='permitWizardTrack';track.className='permit-wizard-track';const defs=[['기본정보','작업장·시간·신청자',[basicGrid,note,duration]],['가스농도 측정','측정값 직접입력',[gas]],['안전조치','필요·확인 체크',[table,extraGrid]],['입장·퇴장','작업자별 기록',[workers]],['승인·공유','부서 서명·카카오톡',[bottom,approval,finalCheck]]];defs.forEach(([h,sub,nodes],i)=>{const slide=document.createElement('section');slide.className='permit-wizard-slide';slide.dataset.step=i;slide.innerHTML=`<div class="permit-step-head"><b>${h}</b><span>${sub}</span></div>`;nodes.filter(Boolean).forEach(n=>slide.appendChild(n));track.appendChild(slide)});
    const controls=document.createElement('div');controls.className='permit-wizard-controls';controls.innerHTML='<button type="button" class="permit-prev" id="permitWizardPrev">← 이전</button><button type="button" class="permit-next" id="permitWizardNext">다음 →</button>';title.after(nav,track,controls);
    $$q('[data-permit-step]',nav).forEach(b=>b.onclick=()=>goPermitWizardStep(Number(b.dataset.permitStep)));
    $q('#permitWizardPrev').onclick=()=>goPermitWizardStep(wizardIndex-1);
@@ -2083,8 +2063,8 @@ if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate
  function compactSigPaths(paths,maxPts=140){return (Array.isArray(paths)?paths:[]).map(p=>{if(!Array.isArray(p)||p.length<=maxPts)return Array.isArray(p)?p.map(pt=>[pt[0],pt[1]]):[];const step=Math.ceil(p.length/maxPts),out=[];for(let i=0;i<p.length;i+=step)out.push([p[i][0],p[i][1]]);const last=p[p.length-1];if(out.length&&last&&(out[out.length-1][0]!==last[0]||out[out.length-1][1]!==last[1]))out.push([last[0],last[1]]);return out})}
  function modalPos(e){const r=bigCanvas.getBoundingClientRect();return[(e.clientX-r.left)*bigCanvas.width/r.width,(e.clientY-r.top)*bigCanvas.height/r.height]}
  function openSig(target,title,paths){sigTarget=target;sigPaths=compactSigPaths(paths||[]);$q('#signatureModalTitle').textContent=title||'서명';modal.classList.add('open');modal.setAttribute('aria-hidden','false');requestAnimationFrame(drawPaths)}
- function closeSig(){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');drawing=false;sigTarget=null}
- bigCanvas?.addEventListener('pointerdown',e=>{e.preventDefault();bigCanvas.setPointerCapture(e.pointerId);drawing=true;const p=modalPos(e);currentPath=[p];sigPaths.push(currentPath)});bigCanvas?.addEventListener('pointermove',e=>{if(!drawing||!currentPath)return;e.preventDefault();const p=modalPos(e),prev=currentPath[currentPath.length-1];const dx=p[0]-prev[0],dy=p[1]-prev[1];if(dx*dx+dy*dy<16)return;currentPath.push(p);const c=sigContext();if(!c)return;c.beginPath();c.moveTo(prev[0],prev[1]);c.lineTo(p[0],p[1]);c.stroke()});['pointerup','pointercancel'].forEach(ev=>bigCanvas?.addEventListener(ev,()=>{drawing=false;currentPath=null}));$q('#signatureModalClear')?.addEventListener('click',()=>{sigPaths=[];drawPaths()});
+ function closeSig(){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');drawing=false;currentPath=null;sigTarget=null}
+ bigCanvas?.addEventListener('pointerdown',e=>{e.preventDefault();try{bigCanvas.setPointerCapture(e.pointerId)}catch(_){}drawing=true;const p=modalPos(e);currentPath=[p];sigPaths.push(currentPath)});bigCanvas?.addEventListener('pointermove',e=>{if(!drawing||!currentPath)return;e.preventDefault();const p=modalPos(e),prev=currentPath[currentPath.length-1];const dx=p[0]-prev[0],dy=p[1]-prev[1];if(dx*dx+dy*dy<16)return;currentPath.push(p);const c=sigContext();if(!c)return;c.beginPath();c.moveTo(prev[0],prev[1]);c.lineTo(p[0],p[1]);c.stroke()});['pointerup','pointercancel'].forEach(ev=>bigCanvas?.addEventListener(ev,()=>{drawing=false;currentPath=null}));$q('#signatureModalClear')?.addEventListener('click',()=>{drawing=false;currentPath=null;sigPaths=[];drawPaths()});$q('#signatureModalCancel')?.addEventListener('click',closeSig);
  $q('#signatureModalSave')?.addEventListener('click',()=>{if(!sigPaths.some(p=>p.length>1)){alert('서명을 입력해주세요.');return}const savedPaths=compactSigPaths(sigPaths);if(sigTarget?.kind==='approval'){const role=sigTarget.role,hidden=$q('#'+role+'SignJson'),at=$q('#'+role+'SignAt');if(hidden)hidden.value=JSON.stringify(savedPaths);if(at)at.value=new Date().toISOString();try{signPads[role]?.load();renderApprovalWorkflow()}catch(e){};refreshApprovalSignButtons()}if(sigTarget?.kind==='worker'){const{type,index}=sigTarget,rec=workerSigns?.[type]?.[index];if(rec){rec.paths=savedPaths;rec.signedAt=new Date().toISOString();rec.source='';syncWorkerSignsHidden();renderWorkerSigns(type);if(type==='entry')renderEntryCopyPicker()}}closeSig();schedulePermitStatus(20)});modal?.addEventListener('click',e=>{if(e.target===modal)closeSig()});
  function approvalPaths(role){try{return JSON.parse($q('#'+role+'SignJson')?.value||'[]')}catch(e){return[]}}
  function refreshApprovalSignButtons(){['work','manage','coop'].forEach(role=>{const card=$q('#'+role+'ApprovalCard');if(!card)return;let btn=card.querySelector('.signature-open-btn');if(!btn){btn=document.createElement('button');btn.type='button';btn.className='signature-open-btn';card.querySelector('.sign-pad')?.appendChild(btn)}const signed=approvalPaths(role).some(p=>p?.length>1);btn.textContent=signed?'✓ 서명 완료 · 다시 서명':'✍ 크게 서명하기';btn.onclick=()=>openSig({kind:'approval',role},role==='work'?'작업부서 담당자 서명':role==='manage'?'작업관리부서 승인 서명':'협조부서 확인 서명',approvalPaths(role))})}
@@ -2107,13 +2087,7 @@ if(location.hash&&location.hash.length>2){setTimeout(()=>{fillPermit({permitDate
 })();
 </script>
 
-<div class="signature-modal" id="signatureModal" aria-hidden="true">
-  <div class="signature-dialog" role="dialog" aria-modal="true">
-    <h3 id="signatureModalTitle">서명</h3><p>아래 큰 공간에 손가락으로 서명하세요.</p>
-    <canvas id="signatureLargeCanvas" class="signature-large-canvas" width="1000" height="420"></canvas>
-    <div class="signature-modal-tools"><button type="button" class="signature-modal-clear" id="signatureModalClear">지우기</button><button type="button" class="signature-modal-save" id="signatureModalSave">✓ 이 서명 사용</button></div>
-  </div>
-</div>
+
 <script>setTimeout(()=>{const b=document.getElementById('bootSplash');if(b)b.classList.add('hide')},650);
 // TBM 단일뷰: 과거 리스트뷰 초기화는 실행하지 않음
 </script>
@@ -3431,6 +3405,19 @@ sync();
     box-sizing:border-box!important;
   }
 }
+</style>
+<style id="sp-r9-permit-fixes">
+@media screen{
+#signatureModal.open{display:flex!important;z-index:12400!important;position:fixed!important;inset:0!important;overflow:auto!important;overscroll-behavior:contain;padding:12px!important;align-items:center!important}
+#signatureModal .signature-dialog{max-width:760px!important;max-height:calc(100dvh - 24px)!important;overflow:auto!important;box-sizing:border-box!important}
+#signatureModal .signature-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#signatureModalCancel{min-width:66px;min-height:44px;border:1px solid #aeb7c1;border-radius:10px;background:#fff;color:#233b51;font-weight:800;font-size:16px}
+#signatureLargeCanvas{display:block!important;width:100%!important;height:clamp(170px,36dvh,330px)!important;touch-action:none!important;background:#fff!important}
+#signatureModal .signature-modal-tools button{min-height:52px!important;font-size:17px!important}
+#aliveAlarmOverlay.open{z-index:30000!important}
+.gas-camera-actions:empty{display:none!important}
+}
+@media print{#signatureModal{display:none!important}}
 </style>
 </body>
 </html>
